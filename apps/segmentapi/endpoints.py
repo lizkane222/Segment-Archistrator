@@ -205,6 +205,16 @@ GET_AUDIENCE = Endpoint(
     rate_limit_per_min=100,
     requires_feature="audiences",
 )
+# Which destinations an audience is activated to. Documented under the "Activations" tag as
+# listDestinationsFromAudience; alpha, 50 requests/minute, response `data.connections[]` with
+# `destinationId` (the destination's id) and `metadata` (the integration).
+LIST_AUDIENCE_DESTINATION_CONNECTIONS = Endpoint(
+    "/spaces/{space_id}/audiences/{audience_id}/destination-connections",
+    accept=ACCEPT_V1ALPHA,
+    paginated=True,
+    rate_limit_per_min=50,
+    requires_feature="audiences",
+)
 
 # --- Protocols --------------------------------------------------------------
 LIST_TRACKING_PLANS = Endpoint("/tracking-plans", paginated=True)

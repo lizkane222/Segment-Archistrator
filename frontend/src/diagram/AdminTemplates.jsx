@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, Loader2, ShieldCheck, Trash2, TriangleAlert, Upload } from 'lucide-react'
+import { Eye, EyeOff, Loader2, Pencil, ShieldCheck, Trash2, TriangleAlert, Upload } from 'lucide-react'
 
 import { admin as adminApi, diagrams as diagramsApi, templates as templatesApi } from '../services/api.js'
 import { DRAG_TYPE } from './openDrag.js'
@@ -21,6 +21,9 @@ export default function AdminTemplates({ currentName, getCurrentGraph, onChanged
   const [error, setError] = useState(null)
   const fileRef = useRef(null)
   const [over, setOver] = useState(false)
+  /* The template being renamed, and the text so far. */
+  const [renaming, setRenaming] = useState(null)
+  const [draft, setDraft] = useState('')
 
   const load = async () => {
     try {
@@ -95,6 +98,18 @@ export default function AdminTemplates({ currentName, getCurrentGraph, onChanged
     })
   }
 
+  const startRename = (item) => {
+    setRenaming(item.key)
+    setDraft(item.name)
+  }
+
+  const commitRename = (item) => {
+    const name = draft.trim()
+    setRenaming(null)
+    if (!name || name === item.name) return
+    run(item.key, () => adminApi.templates.update(item.key, { name }))
+  }
+
   const publishOpen = () =>
     run('publish', () =>
       adminApi.templates.publish({ name: currentName || 'Untitled architecture', description: '', graph: getCurrentGraph() }),
@@ -162,11 +177,37 @@ export default function AdminTemplates({ currentName, getCurrentGraph, onChanged
         <ul className="mt-2 divide-y divide-twilio-gray-10 rounded border border-twilio-gray-20 bg-white">
           {items.map((item) => (
             <li key={item.key} className={`flex items-center gap-2 px-2 py-1.5 text-[11px] ${item.published ? '' : 'opacity-60'}`}>
-              <span className="min-w-0 flex-1 truncate text-twilio-navy" title={item.description}>
-                {item.name}
-                <span className="ml-1.5 text-twilio-gray-40">{item.shipped ? 'shipped' : 'published here'}</span>
-                {!item.published && <span className="ml-1.5 text-twilio-warning">hidden from everyone</span>}
-              </span>
+              {renaming === item.key ? (
+                <input
+                  autoFocus
+                  value={draft}
+                  maxLength={255}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onBlur={() => commitRename(item)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') commitRename(item)
+                    if (event.key === 'Escape') setRenaming(null)
+                  }}
+                  aria-label={`New name for ${item.name}`}
+                  className="min-w-0 flex-1 rounded border border-twilio-blue px-1.5 py-0.5 text-[11px] text-twilio-navy outline-none"
+                />
+              ) : (
+                <span className="min-w-0 flex-1 truncate text-twilio-navy" title={item.description}>
+                  {item.name}
+                  <span className="ml-1.5 text-twilio-gray-40">{item.shipped ? 'shipped' : 'published here'}</span>
+                  {!item.published && <span className="ml-1.5 text-twilio-warning">hidden from everyone</span>}
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={busy === item.key || renaming === item.key}
+                onClick={() => startRename(item)}
+                title="Rename this template for everyone"
+                aria-label={`Rename ${item.name}`}
+                className="rounded p-1 text-twilio-gray-40 hover:text-twilio-navy disabled:opacity-40"
+              >
+                <Pencil size={13} aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 disabled={busy === item.key}

@@ -354,6 +354,14 @@ class SegmentClient:
             path_params={"space_id": space_id},
         )
 
+    def list_audience_destinations(self, space_id: str, audience_id: str) -> list[dict]:
+        """The destination connections an audience is activated to."""
+        return self.list_all(
+            ep.LIST_AUDIENCE_DESTINATION_CONNECTIONS,
+            item_key="connections",
+            path_params={"space_id": space_id, "audience_id": audience_id},
+        )
+
     def list_computed_traits(self, space_id: str) -> list[dict]:
         return self.list_all(
             ep.LIST_COMPUTED_TRAITS,

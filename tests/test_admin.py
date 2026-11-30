@@ -89,7 +89,7 @@ def test_a_shipped_template_can_be_withdrawn_but_not_edited_or_deleted(owner):
     client, _ = owner
     Template.objects.create(key="shipped", name="Shipped", graph=GENERIC, is_builtin=True)
     assert client.patch("/api/admin/templates/shipped", {"published": False}, format="json").status_code == 200
-    assert client.patch("/api/admin/templates/shipped", {"name": "New"}, format="json").status_code == 400
+    assert client.patch("/api/admin/templates/shipped", {"description": "New"}, format="json").status_code == 400
     assert client.delete("/api/admin/templates/shipped").status_code == 400
 
 
@@ -100,3 +100,20 @@ def test_pruning_leaves_published_ones_alone(owner):
     key = client.post("/api/admin/templates", {"name": "Hello", "graph": GENERIC}, format="json").json()["key"]
     call_command("seed_templates", "--prune", verbosity=0)
     assert Template.objects.filter(key=key).exists()
+
+
+def test_a_shipped_template_can_be_renamed_and_the_name_survives_reseeding(owner):
+    from django.core.management import call_command
+
+    client, _ = owner
+    call_command("seed_templates")
+    shipped = Template.objects.filter(is_builtin=True).exclude(key__startswith="admin-").first()
+    original = shipped.name
+
+    response = client.patch(f"/api/admin/templates/{shipped.key}", {"name": "  Our name "}, format="json")
+    assert response.status_code == 200
+    assert response.json()["name"] == "Our name"
+
+    call_command("seed_templates")
+    shipped.refresh_from_db()
+    assert shipped.name == "Our name" != original

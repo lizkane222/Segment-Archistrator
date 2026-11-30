@@ -1,3 +1,4 @@
+import pytest
 """
 Normalizers and masking.
 
@@ -53,14 +54,39 @@ def test_source_type_comes_from_metadata_slug():
     assert node["zone"] == "connections"
 
 
-def test_unrecognised_source_type_falls_back_to_http():
-    """Segment adds source types; an unknown one should still render."""
+def test_unrecognised_source_type_is_kept_not_relabelled_http():
+    """Segment adds source types; an unknown one keeps its real type and has no category."""
     node = schemas.normalize_source(
         {"id": "src_1", "metadata": {"slug": "quantum-toaster"}}, workspace_slug=SLUG
     )
+    assert node["sourceType"] == "quantum-toaster"
+    assert node["sourceCategory"] is None
+
+
+def test_source_without_any_type_still_reads_as_http():
+    node = schemas.normalize_source({"id": "src_1"}, workspace_slug=SLUG)
     assert node["sourceType"] == "http"
-    # But the real value is kept, so the inspector can still show the truth.
-    assert node["sourceTypeRaw"] == "quantum-toaster"
+
+
+@pytest.mark.parametrize(
+    "slug,name,kwargs,expected",
+    [
+        ("javascript", "Website", {}, "website"),
+        ("ios", "iOS app", {}, "mobile"),
+        ("react-native", "RN", {}, "mobile"),
+        ("net", ".NET Server", {}, "server"),
+        ("node", "Node server", {}, "server"),
+        ("http-api", "HTTP API", {}, "server"),
+        ("personas", "Personas", {}, "personas"),
+        ("salesforce", "Salesforce", {"is_cloud": True}, "cloud"),
+        ("snowflake", "Snowflake", {}, "warehouse"),
+        ("snowflake", "Snowflake RETL", {"categories": ["Reverse ETL"]}, "reverse_etl"),
+        ("quantum-toaster", "Toaster", {}, None),
+        ("webhook-thing", "Webhook", {}, None),
+    ],
+)
+def test_source_category(slug, name, kwargs, expected):
+    assert schemas.source_category(slug=slug, name=name, **kwargs) == expected
 
 
 def test_source_survives_an_empty_payload():

@@ -31,6 +31,71 @@ SOURCE_TYPES = (
     "unity",
 )
 
+# The source categories this app groups by, in Segment's own catalog vocabulary
+# (https://www.twilio.com/docs/segment/connections/sources/catalog). Only these seven matter here; the
+# catalog's finer categories (CMS, Analytics, ...) are deliberately not carried.
+SOURCE_CATEGORIES = ("website", "mobile", "server", "cloud", "reverse_etl", "warehouse", "personas")
+
+# Matched against the whole tokens of a source's metadata slug and name (so ".NET Server" gives
+# {"net", "server"} and "webhook" never matches "web"). Order of checks is in `source_category`.
+_WEBSITE = {"javascript", "amp", "website"}
+_MOBILE = {
+    "ios", "android", "react", "native", "flutter", "unity", "xamarin", "kotlin", "swift", "mobile",
+}
+_SERVER = {
+    "server", "node", "nodejs", "python", "ruby", "php", "java", "go", "golang", "net", "dotnet",
+    "clojure", "rust", "elixir", "scala", "http", "api",
+}
+_WAREHOUSE = {"snowflake", "bigquery", "redshift", "postgres", "postgresql", "databricks", "warehouse"}
+
+
+def _tokens(*values) -> set[str]:
+    found = set()
+    for value in values:
+        found.update(t for t in re.split(r"[^a-z0-9]+", str(value or "").lower()) if t)
+    return found
+
+
+def source_category(*, slug="", name="", categories=(), is_cloud=False) -> str | None:
+    """
+    Which of Segment's source categories this source belongs to, or None when it cannot be told.
+
+    The catalog's own `categories` (the Public API sends them on source metadata when it can) win,
+    because they are Segment's statement. The slug and name are the fallback, since the GraphQL read
+    path carries neither. Anything unrecognised returns None rather than a guess, so it groups under
+    its raw type instead of being filed somewhere confidently wrong.
+    """
+    declared = " ".join(str(c) for c in (categories or [])).lower()
+    for key, needles in (
+        ("personas", ("personas",)),
+        ("reverse_etl", ("reverse",)),
+        ("warehouse", ("warehouse",)),
+        ("cloud", ("cloud",)),
+        ("mobile", ("mobile",)),
+        ("website", ("website",)),
+        ("server", ("server",)),
+    ):
+        if any(n in declared for n in needles):
+            return key
+
+    tokens = _tokens(slug, name)
+    if "personas" in tokens or "engage" in tokens:
+        return "personas"
+    if "reverse" in tokens or "retl" in tokens:
+        return "reverse_etl"
+    if is_cloud:
+        return "cloud"
+    if tokens & _WAREHOUSE:
+        return "warehouse"
+    if tokens & _MOBILE:
+        return "mobile"
+    if tokens & _WEBSITE:
+        return "website"
+    if tokens & _SERVER:
+        return "server"
+    return None
+
+
 # Journey-step membership is materialized as a computed trait named
 # `j_o_<journey-slug>__<step-slug>_<hash>`. This is the only signal the API gives
 # about journeys, since there is no Journeys endpoint.
@@ -111,8 +176,16 @@ def normalize_source(raw: dict, *, workspace_slug: str) -> dict:
     )
     node.update(
         {
-            "sourceType": source_type if source_type in SOURCE_TYPES else "http",
+            # The real type, not one of eight with the rest relabelled "http": a .NET or Node server
+            # source is not an HTTP source, and the category below is what groups them.
+            "sourceType": source_type or "http",
             "sourceTypeRaw": source_type,
+            "sourceCategory": source_category(
+                slug=source_type,
+                name=_first(raw, "name", default=""),
+                categories=_first(metadata, "categories", default=[]),
+                is_cloud=bool(_first(metadata, "isCloudEventSource", default=False)),
+            ),
             # Masked at the boundary: the raw key never enters a node dict.
             "writeKeyMasked": mask_write_key(_first(raw, "writeKey")),
             "isCloudSource": bool(_first(metadata, "isCloudEventSource", default=False)),
@@ -121,6 +194,8 @@ def normalize_source(raw: dict, *, workspace_slug: str) -> dict:
             else None,
             "labels": _first(raw, "labels", default=[]) or [],
             "trackingPlanId": _first(settings, "trackingPlanId"),
+            # What the catalog calls it ("Node.js", "Personas") -- the name sources are grouped under.
+            "metadataName": _first(metadata, "name", default="") or "",
         }
     )
     return node
@@ -148,6 +223,8 @@ def normalize_destination(raw: dict, *, workspace_slug: str) -> dict:
             if isinstance(_first(metadata, "logos"), dict)
             else None,
             "metadataId": _first(metadata, "id", default=""),
+            # The integration's own name ("Google Analytics 4"), which destinations are grouped under.
+            "metadataName": _first(metadata, "name", default="") or "",
         }
     )
     return node

@@ -28,6 +28,7 @@ import {
   Boxes,
   Check,
   LayoutGrid,
+  Plus,
   RefreshCw,
   ChevronDown,
   ChevronRight,
@@ -79,6 +80,8 @@ export default function Palette({
   onRetryWorkspace,
   /* Builds a diagram from the workspace components ticked in the Workspace tab: `(nodes) => void`. */
   onBuildSelected,
+  /* Adds the ticked components to the diagram already open, in their zones: `(nodes) => void`. */
+  onAddSelected,
   /* Bumped by the shell to bring the Workspace tab forward (e.g. from "Visualize the workspace"). */
   workspaceSignal = 0,
   onConnect,
@@ -125,10 +128,10 @@ export default function Palette({
     <ConvertContext.Provider value={convertValue}>
     <div className="flex h-full flex-col">
       {convert && <ConvertBar convert={convert} />}
-      <div className="shrink-0 border-b border-twilio-gray-20 px-3 pt-3">
-        {/* Four uppercase labels do not fit the 320px sidebar, so the strip
-            scrolls rather than clipping the last tab mid-word. */}
-        <nav className="scroll-x-thin flex gap-0.5" role="tablist">
+      <div className="shrink-0 border-b border-twilio-gray-20 px-2 pt-3">
+        {/* Four uppercase labels in the 320px sidebar: the tabs share the row equally and use a
+            slightly smaller, un-tracked label, so all four fit without scrolling or widening it. */}
+        <nav className="flex" role="tablist">
           {[
             [TABS.components, 'Components'],
             [TABS.catalog, 'Catalog'],
@@ -149,7 +152,7 @@ export default function Palette({
                   ? 'Open this, click a component on the canvas, then pick the workspace resources to bind it to.'
                   : undefined
               }
-              className={`shrink-0 whitespace-nowrap rounded-t-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide transition-colors ${
+              className={`min-w-0 flex-1 truncate whitespace-nowrap rounded-t-md px-0.5 py-1.5 text-center text-[10px] font-semibold uppercase tracking-normal transition-colors ${
                 tab === TABS.workspace && guideWorkspaceTab ? 'guide-glow ' : ''
               }${
                 filters.tab === tab
@@ -229,8 +232,22 @@ export default function Palette({
             <LayoutGrid size={13} aria-hidden="true" />
             Build diagram from {picked.size} selected
           </button>
+          {onAddSelected && (
+            <button
+              type="button"
+              disabled={picked.size === 0}
+              onClick={() => {
+                onAddSelected((graph.nodes ?? []).filter((node) => picked.has(node.id)))
+                setPicked(new Set())
+              }}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-twilio-gray-20 bg-twilio-gray-10 px-3 py-2 text-xs font-medium text-twilio-navy transition-colors hover:bg-twilio-gray-20 disabled:opacity-50"
+            >
+              <Plus size={13} aria-hidden="true" />
+              Add {picked.size} selected to current diagram
+            </button>
+          )}
           <p className="mt-1.5 text-center text-[10px] text-twilio-gray-60">
-            Each component is placed in its own zone, in a new tab.
+            Each component is placed in its own zone. Build opens a new tab; Add keeps this one.
           </p>
         </div>
       )}
@@ -621,7 +638,7 @@ function WorkspaceTab({
               <span className="text-twilio-gray-60">
                 {' '}— the Public API reports no connections for {selectedNodes.length === 1 ? 'it' : 'them'}.
                 {selectedNodes.some((node) => node.kind === 'audience') &&
-                  ' It does not list an audience’s destinations; an audience relates to its space.'}
+                  ' An audience’s destinations come from the Activations API, which needs the Audiences feature on the workspace.'}
               </span>
             )}
           </p>
@@ -697,6 +714,10 @@ function WorkspaceTab({
         onCanvas={onCanvas}
         picked={picked}
         onPick={onPick}
+        /* While the list shows what a selected component is connected to, everything shown is the
+           answer to the question, so it opens by itself. Keyed on the selection so choosing another
+           component opens its groups afresh. */
+        autoOpenKey={following && related.size > 0 ? selectedIds.join('|') : ''}
       />
     </div>
   )
@@ -710,9 +731,15 @@ function WorkspaceTab({
  * Its own component because WorkspaceTab returns early for a missing token, and a hook
  * behind an early return is a hook that is sometimes called.
  */
-function WorkspaceSections({ nodes, topology, onCanvas, picked, onPick }) {
+function WorkspaceSections({ nodes, topology, onCanvas, picked, onPick, autoOpenKey = '' }) {
   const tree = useMemo(() => groupTree(nodes, topology), [nodes, topology])
   const [closed, setClosed] = useState(null)
+
+  /* Open every group (an empty fold set) when connected resources are being listed, and go back to
+     folded when that stops. A reader's own clicks afterwards still apply until the selection changes. */
+  useEffect(() => {
+    setClosed(autoOpenKey ? new Set() : null)
+  }, [autoOpenKey])
 
   /* Everything arrives folded, so the tab opens as a short list of type headers with their counts
      rather than hundreds of rows. Which are open is the reader's from the first click. */
@@ -759,8 +786,8 @@ function WorkspaceSections({ nodes, topology, onCanvas, picked, onPick }) {
       aria-expanded={!shut}
       className={
         level === 0
-          ? 'flex w-full items-center gap-1 border-b border-twilio-gray-20 px-0.5 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-twilio-navy'
-          : 'flex w-full items-center gap-1 rounded px-0.5 py-1 pl-3 text-left text-[10px] font-semibold text-twilio-gray-60 hover:text-twilio-navy'
+          ? 'flex w-full items-center gap-1 border-b border-twilio-gray-20 px-0.5 py-1 text-left text-[13px] font-semibold uppercase tracking-wide text-twilio-navy'
+          : 'flex w-full items-center gap-1 rounded px-0.5 py-1 pl-3 text-left text-xs font-semibold text-twilio-gray-60 hover:text-twilio-navy'
       }
     >
       {shut ? <ChevronRight size={11} aria-hidden="true" /> : <ChevronDown size={11} aria-hidden="true" />}
