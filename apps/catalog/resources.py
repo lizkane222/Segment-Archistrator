@@ -32,6 +32,8 @@ FANOUT_WORKERS = 4
 
 # Cache key for the per-source connection edges.
 CONNECTIONS_RESOURCE = "source_connections"
+# ...and for the destinations each audience is activated to.
+AUDIENCE_CONNECTIONS_RESOURCE = "audience_connections"
 
 
 def fetch(session, resource_type: str, loader, *, ttl: int | None = None, refresh: bool = False):
@@ -323,6 +325,75 @@ def _connections_for_sources(session, sources, *, refresh: bool = False) -> tupl
     return edges, warnings
 
 
+def _destinations_for_audience(session, audience_node) -> tuple[list[dict], list[str]]:
+    """
+    One audience's outgoing edges, to the destinations it is activated to.
+
+    Own client per call, as `_connections_for_source` does, because this runs in a worker thread.
+    The endpoint is alpha and limited to 50 requests a minute, so a rate limit is reported as a
+    warning (and the audience left uncached) rather than failing the graph.
+    """
+    client = SegmentClient.for_session(session)
+    audience_id = audience_node["segmentId"]
+    node_id = f"audience:{audience_id}"
+    edges: list[dict] = []
+    warnings: list[str] = []
+    try:
+        for connection in client.list_audience_destinations(audience_node.get("spaceId", ""), audience_id):
+            # `destinationId` names the destination; `id` is the connection itself. Only the first
+            # lines up with a destination node.
+            dest_id = connection.get("destinationId")
+            if dest_id:
+                edges.append(_edge(node_id, f"destination:{dest_id}"))
+    except SegmentRateLimited as exc:
+        warnings.append(
+            f"Rate limited while reading destinations for audience '{audience_node['name']}'. "
+            f"Some connections may be missing. {exc.detail}"
+        )
+    except SegmentFeatureUnavailable:
+        pass
+    return edges, warnings
+
+
+def _destinations_for_audiences(session, audiences, *, refresh: bool = False) -> tuple[list[dict], list[str]]:
+    """
+    Every audience's activation edges, cached per audience for CONNECTIONS_CACHE_TTL.
+
+    The same shape and the same rules as `_connections_for_sources`: a missing audience is fetched
+    alone, one that hit a rate limit is not cached (so reconnecting fills the gap rather than
+    freezing it), and `refresh` bypasses the read but still writes.
+    """
+    workspace_id = session.workspace_id
+    cached = {}
+    if not refresh:
+        cached = WorkspaceResourceCache.get_fresh(workspace_id, AUDIENCE_CONNECTIONS_RESOURCE) or {}
+
+    missing = [node for node in audiences if node["segmentId"] not in cached]
+    edges: list[dict] = []
+    warnings: list[str] = []
+    fresh: dict[str, list[dict]] = {}
+
+    if missing:
+        with ThreadPoolExecutor(max_workers=FANOUT_WORKERS) as pool:
+            results = pool.map(lambda node: _destinations_for_audience(session, node), missing)
+            for node, (audience_edges, audience_warnings) in zip(missing, results):
+                edges.extend(audience_edges)
+                warnings.extend(audience_warnings)
+                if not audience_warnings:
+                    fresh[node["segmentId"]] = audience_edges
+
+    for node in audiences:
+        edges.extend(cached.get(node["segmentId"], []))
+
+    if fresh:
+        live = {node["segmentId"] for node in audiences}
+        merged = {aid: e for aid, e in {**cached, **fresh}.items() if aid in live}
+        WorkspaceResourceCache.put(
+            workspace_id, AUDIENCE_CONNECTIONS_RESOURCE, merged, settings.CONNECTIONS_CACHE_TTL
+        )
+    return edges, warnings
+
+
 def build_graph_via_graphql(session) -> dict:
     """
     The workspace graph for a session whose credential is an app `auth_token`.
@@ -437,6 +508,7 @@ def build_graph(session, *, refresh: bool = False) -> dict:
             f"Which of the {len(sources)} source(s) feed profiles is not readable from "
             "the Public API. Add Profile Sources in Unify to record it."
         )
+    all_audiences: list[dict] = []
     for space in spaces:
         space_id = space["segmentId"]
 
@@ -447,6 +519,7 @@ def build_graph(session, *, refresh: bool = False) -> dict:
 
         audiences = get_audiences(session, space_id, refresh=refresh)
         nodes.extend(audiences)
+        all_audiences.extend(audiences)
         for audience in audiences:
             edges.append(_edge(space["id"], audience["id"]))
 
@@ -463,6 +536,16 @@ def build_graph(session, *, refresh: bool = False) -> dict:
                 f"'{space['name']}'. Segment has no Journeys API, so these are a "
                 "best guess -- step order is unknown."
             )
+
+    # Which destinations each audience is activated to: one call per audience, read from the
+    # Activations API. Only edges whose destination exists in this graph survive the dangling check
+    # below, so a connection to a destination this token cannot list is dropped, not drawn.
+    if all_audiences:
+        activation_edges, activation_warnings = _destinations_for_audiences(
+            session, all_audiences, refresh=refresh
+        )
+        edges.extend(activation_edges)
+        warnings.extend(activation_warnings)
 
     # Deduplicate. This used to absorb the hub's fan-in -- five sources sharing a
     # destination produced five identical `segment_core -> destination` edges. Those

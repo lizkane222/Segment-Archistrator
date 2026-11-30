@@ -58,8 +58,12 @@ const GROUP_PADDING = 8
  * would split a group of six into six groups of one.
  */
 const TYPE_OF = {
-  source: (data) => data.sourceType,
-  destination: (data) => data.categories?.[0],
+  /* The category (Website, Mobile, Server, Cloud, Reverse ETL, Warehouse, Personas) when the server could
+     tell, else the raw type, so a source of an unfamiliar kind still groups by something true. */
+  source: (data) => data.metadataName || data.sourceCategory || data.sourceType,
+  /* The integration's own name (the List Destinations endpoint's `metadata.name`), not its catalog
+     category: "Braze" says what a component is, "Email Marketing" says what pile it is in. */
+  destination: (data) => data.metadataName || data.categories?.[0],
   warehouse: (data) => data.warehouseType,
 }
 
@@ -90,11 +94,14 @@ function humanise(value) {
   return words ? words[0].toUpperCase() + words.slice(1) : ''
 }
 
+/* Labels that `humanise` would get wrong. */
+const TYPE_LABELS = { reverse_etl: 'Reverse ETL' }
+
 /** The header a group is read under: the kind, then the type it was split by. */
 export function groupLabel(topology, { kind, type } = {}) {
   const kindLabel = topology?.kinds?.[kind]?.label ?? humanise(kind) ?? 'Component'
   if (!type) return kindLabel
-  return `${kindLabel} · ${type === UNCATEGORISED ? 'Uncategorised' : humanise(type)}`
+  return `${kindLabel} · ${type === UNCATEGORISED ? 'Uncategorised' : (TYPE_LABELS[type] ?? humanise(type))}`
 }
 
 /* Alphabetical by kind, then by type. These are lookup lists -- "where is the

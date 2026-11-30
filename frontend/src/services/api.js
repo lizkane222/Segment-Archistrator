@@ -116,15 +116,24 @@ async function request(path, { method = 'GET', body, signal } = {}) {
   if (response.status === 204) return null
 
   let payload = null
+  /* Cloned first: a body can be read once, and when it is not JSON the text is the only clue to
+     *who* answered (Django's JSON envelope, a CDN or WAF block page, a proxy). */
+  const raw = response.clone()
   try {
     payload = await response.json()
   } catch {
     // A non-JSON body from Django means something upstream answered -- a proxy
     // error page, or the SPA fallback catching a mistyped path.
     if (!response.ok) {
-      throw new ApiError(`${method} ${path} failed (${response.status}).`, {
-        status: response.status,
-      })
+      const snippet = (await raw.text().catch(() => ''))
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 160)
+      throw new ApiError(
+        `${method} ${path} failed (${response.status}).${snippet ? ` Server said: ${snippet}` : ''}`,
+        { status: response.status },
+      )
     }
     return null
   }
@@ -180,9 +189,10 @@ export const feedback = {
    * way to Airtable. A submission with no files sends a FormData with no files, which is simpler than
    * branching on two content types.
    */
-  submit: ({ description, proposedFix, reporter, files }) => {
+  submit: ({ kind, description, proposedFix, reporter, files }) => {
     const body = new FormData()
     body.append('description', description ?? '')
+    body.append('kind', kind === 'feature' ? 'feature' : 'bug')
     if (proposedFix) body.append('proposed_fix', proposedFix)
     if (reporter) body.append('reporter', reporter)
     for (const file of files ?? []) body.append('attachments', file, file.name)
