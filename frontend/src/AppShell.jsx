@@ -37,7 +37,7 @@ import OpenDialog from './diagram/OpenDialog.jsx'
 import Palette from './palette/Palette.jsx'
 import { selectedWorkspaceIds } from './palette/filters.js'
 import EventPreview from './simulation/EventPreview.jsx'
-import { ACCEPTED_LABEL, IMPORT_ACCEPT, isImportable } from './diagram/importFile.js'
+import { ACCEPTED_LABEL, IMPORT_ACCEPT, dragHasFiles, isImportable } from './diagram/importFile.js'
 import FeedbackDialog from './feedback/FeedbackDialog.jsx'
 import WalkthroughDrawer from './simulation/WalkthroughDrawer.jsx'
 import { Toasts, useToasts } from './ui/Toasts.jsx'
@@ -1959,6 +1959,32 @@ function Workbench({
     setMermaidOpen('import')
   }
 
+  /* Dropping a file on the empty canvas imports it, same as dropping on the Open dialog. Only while
+     the canvas is empty (a drop onto a populated diagram must not silently replace it) and only for
+     real files, so dragging a palette component onto the canvas is untouched. */
+  const [canvasFileOver, setCanvasFileOver] = useState(false)
+  const canvasIsEmpty = graphState.status !== 'loading' && componentCount === 0 && !drawing
+  const emptyCanvasDrop = canvasIsEmpty
+    ? {
+        onDragOver: (event) => {
+          if (!dragHasFiles(event)) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'copy'
+          setCanvasFileOver(true)
+        },
+        onDragLeave: (event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setCanvasFileOver(false)
+        },
+        onDrop: (event) => {
+          if (!dragHasFiles(event)) return
+          event.preventDefault()
+          setCanvasFileOver(false)
+          const [file] = Array.from(event.dataTransfer.files ?? [])
+          if (file) importFromFile(file)
+        },
+      }
+    : {}
+
   /* The backup path for a diagram whose workspace scope became unreachable -- an
      anonymous session's cookie lost across a restart, with no other way back to it.
      Reads exactly the file `exportDiagramFile` writes, and rebuilds through the same
@@ -3272,7 +3298,12 @@ function Workbench({
 
               Measured, because "what is on screen" needs the pane's size in pixels and React Flow's
               transform only supplies the offset and the zoom. */}
-          <div ref={paneRef} className="relative min-h-0 flex-1">
+          <div
+            ref={paneRef}
+            className="relative min-h-0 flex-1"
+            {...emptyCanvasDrop}
+          >
+          {canvasIsEmpty && canvasFileOver && <FileDropHint />}
           {topologyError ? (
             <Blocked
               title="Could not load the architecture rules"
@@ -3349,7 +3380,7 @@ function Workbench({
                 exporting={exporting}
               />
               </ErrorBoundary>
-              {graphState.status !== 'loading' && componentCount === 0 && !drawing && (
+              {canvasIsEmpty && (
                 <EmptyOverlay
                   workspaceReason={workspaceReason}
                   onLoad={startWorkspaceFlow}
@@ -3590,6 +3621,19 @@ function Workbench({
           onPreview={setFlowPreview}
         />
       )}
+    </div>
+  )
+}
+
+/* Shown while a file from the desktop is dragged over the empty canvas. Never intercepts the drag
+   itself: the handlers live on the pane, so this only has to be seen. */
+function FileDropHint() {
+  return (
+    <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-lg border-2 border-dashed border-twilio-blue bg-twilio-blue/10 text-center">
+      <p className="max-w-sm text-sm font-medium text-twilio-navy">
+        Drop to import as a diagram
+        <span className="mt-1 block text-xs font-normal text-twilio-gray-60">{ACCEPTED_LABEL}</span>
+      </p>
     </div>
   )
 }
