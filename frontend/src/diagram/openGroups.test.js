@@ -37,8 +37,11 @@ describe('groupForSaved', () => {
   it('joins the connected workspace whose name it is', () => {
     expect(groupForSaved({ group_name: 'Acme', workspace_id: 'w1' }, connections, true)).toEqual({ workspaceId: 'w1' })
   })
-  it('says nothing for an ungrouped diagram', () => {
-    expect(groupForSaved({ group_name: '' }, connections, true)).toEqual({})
+  it('puts an ungrouped saved diagram in no workspace rather than the active group', () => {
+    expect(groupForSaved({ group_name: '' }, connections, true)).toEqual({ workspaceId: null, groupName: null })
+  })
+  it('says nothing when there is no saved entry', () => {
+    expect(groupForSaved(undefined, connections, true)).toEqual({})
   })
 })
 

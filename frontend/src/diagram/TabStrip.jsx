@@ -58,6 +58,23 @@ export default function TabStrip({
      handler needs the id and `dragover` cannot read DataTransfer data, only its types. */
   const [dragging, setDragging] = useState(null)
   const [over, setOver] = useState(undefined)
+  /* Group keys whose tabs are folded away behind the group's name. Session-only, like the rest of
+     what the strip remembers about itself: a fold is a view, not part of any diagram. */
+  const [collapsed, setCollapsed] = useState(() => new Set())
+  const toggleCollapsed = (key) =>
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const expand = (key) =>
+    setCollapsed((current) => {
+      if (!current.has(key)) return current
+      const next = new Set(current)
+      next.delete(key)
+      return next
+    })
   const groups = groupTabs(tabs)
   /* The user's own group labels, for the menu to offer as destinations. */
   const customGroups = groups.filter((group) => group.groupName).map((group) => group.groupName)
@@ -81,6 +98,7 @@ export default function TabStrip({
               : 'No workspace'
           const colour = groupColour(known ? group.workspaceId : custom ? group.key : null)
           const hovered = dragging && over === group.key
+          const isFolded = collapsed.has(group.key)
           return (
             <div
               key={group.key ?? 'none'}
@@ -103,20 +121,27 @@ export default function TabStrip({
               }`}
               style={{ borderColor: colour }}
             >
-              <span
-                className="max-w-32 shrink-0 truncate rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
-                style={{ backgroundColor: colour }}
+              <GroupLabel
+                label={label}
+                colour={colour}
+                tabs={group.tabs}
+                activeId={activeId}
+                folded={isFolded}
+                onToggle={() => toggleCollapsed(group.key)}
+                onPick={(tabId) => {
+                  /* Opening a tab from the pile opens the whole group back up around it. */
+                  expand(group.key)
+                  onSelect?.(tabId)
+                }}
                 title={
                   known
-                    ? `${workspaces[group.workspaceId].name} — tabs in this group use this workspace's token. Drag a tab here to move it.`
+                    ? `${workspaces[group.workspaceId].name} — tabs in this group use this workspace's token. Drag a tab here to move it. Double-click to ${isFolded ? 'show' : 'hide'} its tabs.`
                     : custom
-                      ? `A group of your own — it is only for organising tabs and is not connected to a workspace. Drag a tab here to add it.`
-                      : 'Tabs here are not tied to a workspace. Drag a tab onto a workspace to move it there.'
+                      ? `A group of your own — it is only for organising tabs and is not connected to a workspace. Drag a tab here to add it. Double-click to ${isFolded ? 'show' : 'hide'} its tabs.`
+                      : `Tabs here are not tied to a workspace. Drag a tab onto a workspace to move it there. Double-click to ${isFolded ? 'show' : 'hide'} its tabs.`
                 }
-              >
-                {label}
-              </span>
-          {group.tabs.map((tab) => {
+              />
+          {(isFolded ? [] : group.tabs).map((tab) => {
           const active = tab.id === activeId
           const dirty = dirtyIds?.has(tab.id)
           return (
@@ -204,7 +229,7 @@ export default function TabStrip({
           )
           })}
 
-              {(known || custom) && (
+              {(known || custom) && !isFolded && (
                 <button
                   type="button"
                   onClick={() => onNewInGroup?.(group.workspaceId, group.groupName)}
@@ -503,5 +528,113 @@ function MenuBranch({ label, items }) {
         </div>
       )}
     </div>
+  )
+}
+
+/* How long the pointer has to rest on a folded group's name before its tabs pile up beneath it. */
+const PILE_DELAY_MS = 1000
+
+/*
+ * A group's name, and -- once its tabs are folded away behind it -- the way back to them.
+ *
+ * Double-click toggles the fold. While folded, resting the pointer on the name for a second (or
+ * tabbing onto it) raises a pile of the group's tabs: stacked cards overlapping like an accordion,
+ * each a button in the tab order, so Tab walks the pile and the focused card opens out to show its
+ * whole name. Picking one selects that diagram and unfolds the group.
+ *
+ * The pile is `fixed`, positioned from the name's own rectangle, because the strip scrolls
+ * horizontally and an absolutely positioned child of a scroll container is clipped by it.
+ */
+function GroupLabel({ label, colour, tabs, activeId, folded, onToggle, onPick, title }) {
+  const [pile, setPile] = useState(null)
+  const buttonRef = useRef(null)
+  const openTimer = useRef(null)
+  const closeTimer = useRef(null)
+
+  const clearTimers = () => {
+    clearTimeout(openTimer.current)
+    clearTimeout(closeTimer.current)
+  }
+  useEffect(() => clearTimers, [])
+  /* Unfolding (by any route) puts the pile away: its tabs are back on the strip. */
+  useEffect(() => {
+    if (!folded) setPile(null)
+  }, [folded])
+
+  const show = () => {
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (rect) setPile({ left: rect.left, top: rect.bottom + 4 })
+  }
+  const enter = () => {
+    if (!folded) return
+    clearTimeout(closeTimer.current)
+    if (pile) return
+    clearTimeout(openTimer.current)
+    openTimer.current = setTimeout(show, PILE_DELAY_MS)
+  }
+  const leave = () => {
+    clearTimeout(openTimer.current)
+    closeTimer.current = setTimeout(() => setPile(null), 150)
+  }
+
+  return (
+    <span className="relative flex shrink-0 items-center" onMouseEnter={enter} onMouseLeave={leave}>
+      <button
+        ref={buttonRef}
+        type="button"
+        onDoubleClick={() => {
+          clearTimers()
+          setPile(null)
+          onToggle()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') onToggle()
+          if (event.key === 'Escape') setPile(null)
+        }}
+        onFocus={() => folded && (clearTimeout(closeTimer.current), show())}
+        aria-expanded={!folded}
+        title={title}
+        className="flex max-w-40 shrink-0 select-none items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
+        style={{ backgroundColor: colour }}
+      >
+        <span className="truncate">{label}</span>
+        {folded && <span className="shrink-0 opacity-80">· {tabs.length}</span>}
+      </button>
+
+      {folded && pile && (
+        <div
+          role="menu"
+          aria-label={`${label} tabs`}
+          className="fixed z-50 flex w-56 flex-col pb-5"
+          style={{ left: pile.left, top: pile.top }}
+          onMouseEnter={() => clearTimeout(closeTimer.current)}
+          onMouseLeave={leave}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== buttonRef.current) setPile(null)
+          }}
+        >
+          {tabs.map((tab, index) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setPile(null)
+                onPick(tab.id)
+              }}
+              title={`Open ${tab.doc?.name || 'Untitled'}`}
+              /* Stacked: each card overlaps the one above, leaving a strip of it showing. Hover or
+                 focus lifts a card clear of its neighbours so the whole name can be read. */
+              className={`group/card relative h-7 shrink-0 truncate rounded-md border bg-white px-2.5 text-left text-xs shadow-sm transition-all hover:z-10 hover:-translate-y-0.5 hover:h-8 hover:shadow-md focus:z-10 focus:h-8 focus:-translate-y-0.5 focus:shadow-md focus:outline-none focus:ring-2 focus:ring-twilio-blue ${
+                index > 0 ? '-mt-4' : ''
+              } ${tab.id === activeId ? 'border-twilio-blue text-twilio-navy' : 'border-twilio-gray-20 text-twilio-gray-60'}`}
+              style={{ borderLeft: `3px solid ${colour}` }}
+            >
+              {tab.doc?.name || 'Untitled'}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   )
 }

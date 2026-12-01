@@ -85,12 +85,15 @@ export function restoreTabs(list) {
  *
  * A diagram saved from a tab remembers that tab's group label. Opened again, it brings the label
  * back: into the connected workspace's group when the label is that workspace's name, otherwise as
- * a group of the user's own. Empty when the diagram was saved from no group, which leaves the new
- * tab to be born where the one in front of you is, as it always was.
+ * a group of the user's own. A saved diagram that belongs to no group opens in *no workspace*, not in
+ * whichever group happens to be in front of you: its own record is what decides, so opening it from
+ * inside "Acme" must not quietly file it under Acme. Empty only when there is no saved entry to
+ * consult (a template, say), which leaves the new tab to be born where the active one is.
  */
 export function groupForSaved(entry, connections = [], signedIn = false) {
-  const label = String(entry?.group_name ?? '').trim()
-  if (!label) return {}
+  if (!entry) return {}
+  const label = String(entry.group_name ?? '').trim()
+  if (!label) return { workspaceId: null, groupName: null }
   const workspace = signedIn
     ? connections.find((item) => item.id === entry.workspace_id && item.name === label)
     : null
