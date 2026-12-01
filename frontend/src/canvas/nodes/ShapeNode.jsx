@@ -23,7 +23,7 @@
  */
 
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { NodeResizer, useReactFlow } from '@xyflow/react'
+import { NodeResizer } from '@xyflow/react'
 import { Lock } from 'lucide-react'
 
 import ConnectionHandles from './ConnectionHandles.jsx'
@@ -36,6 +36,7 @@ import { useHeld } from '../flash.js'
 import { labelLayout } from '../labelStyle.js'
 import { hasFormatting } from '../richText.js'
 import { MIN_NODE_HEIGHT, MIN_NODE_WIDTH, componentSize } from '../layout.js'
+import { useFlow } from '../flowPoint.js'
 
 /* How far in from the corner the rounding dot sits, in pixels. Far enough not to sit on the resizer's
    own corner handle, close enough to read as belonging to that corner. */
@@ -82,7 +83,7 @@ const FIT_LINE_HEIGHTS = [null, 1.15, 1.05, 1]
 const FIT_PADDING = 8
 
 function ShapeNode({ id, data, selected }) {
-  const { screenToFlowPosition } = useReactFlow()
+  const { screenToFlowPosition } = useFlow()
   const { walkthroughActive, rename, setRadius, updateData } = useChrome()
   /* A boolean now rather than the draft text it used to hold: the draft lives in the DOM while a
      rich edit is in progress -- see RichEditor.jsx -- and holding a copy here as well would be two

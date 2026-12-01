@@ -32,7 +32,6 @@ import {
   EdgeLabelRenderer,
   useInternalNode,
   useNodesData,
-  useReactFlow,
 } from '@xyflow/react'
 
 import { useChrome } from '../chrome.js'
@@ -42,6 +41,7 @@ import { borderColorFor, zoneStyleFor } from '../kinds.js'
 import { COMPONENT_Z, EDGE_HANDLE_Z, zoneNodeId } from '../layout.js'
 import { looseEnds, loosePoint, looseSide } from './looseEnds.js'
 import { LABEL_WRAP_WIDTH, dragLabelTo, placeLabel, placementPatch } from './labelPlacement.js'
+import { useFlow } from '../flowPoint.js'
 import {
   cleanWaypoints,
   cornerHandles,
@@ -196,7 +196,7 @@ export default function FlowEdge({
   style,
   selected,
 }) {
-  const { screenToFlowPosition } = useReactFlow()
+  const { screenToFlowPosition } = useFlow()
   const {
     onWaypoints,
     onLabelPlacement,

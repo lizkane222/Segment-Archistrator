@@ -1660,6 +1660,19 @@ function Workbench({
     )
   }, [])
 
+  /* An event added to the walkthrough, then dragged onto the canvas: the path carrying that same
+     payload, if it has no start yet, starts at the component the card was dropped on. Matched on the
+     payload, since a card and a path share nothing else. Dropped on empty canvas there is no
+     component to choose, so nothing is guessed and the Start at picker is left to the reader. */
+  const startPathFromCard = useCallback((data, nodeId) => {
+    if (!nodeId || !data?.eventPayload) return
+    const wanted = JSON.stringify(data.eventPayload)
+    setScenarios((current) => {
+      const match = current.find((scenario) => !scenario.sourceId && JSON.stringify(scenario.event) === wanted)
+      return match ? current.map((scenario) => (scenario === match ? { ...scenario, sourceId: nodeId } : scenario)) : current
+    })
+  }, [])
+
   const removeScenario = useCallback((id) => {
     setScenarios((current) => current.filter((scenario) => scenario.id !== id))
     setSelectedPaths((current) => current.filter((entry) => entry !== id))
@@ -3355,6 +3368,7 @@ function Workbench({
                    inspector's fields call, so all of it is one undo stack. */
                 onUpdateData={updateNode}
                 onImportRules={setRulesImport}
+                onEventCardDrop={startPathFromCard}
                 reassigningId={reassignId}
                 onReassignEnd={() => setReassignId(null)}
                 /* Whether the Unbound flags mean anything yet -- see canvas/chrome.js. */
@@ -3571,11 +3585,9 @@ function Workbench({
         )}
       </div>
 
-      {/* Full width under all three columns, and mounted only once a path exists.
-          The paths are part of the document, so the drawer stays for as long as they
-          do -- collapsing it is the way to get it out of the way without deleting
-          work. */}
-      {scenarios.length > 0 && (
+      {/* Full width under all three columns, and always mounted -- including with no paths, where
+          its toolbar is the way to make the first one. Deleting the last path must not take the
+          controls away with it. Collapsing it is the way to get it out of the way. */}
         <WalkthroughDrawer
           graph={simGraph}
           topology={topology}
@@ -3604,7 +3616,6 @@ function Workbench({
           zoneTrail={zoneTrail}
           highlight={flash}
         />
-      )}
 
       {/* Outside the three columns, because two of them are `overflow-hidden` and a menu
           opened on a node near the right edge has to be able to reach past the

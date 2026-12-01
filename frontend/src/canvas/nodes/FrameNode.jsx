@@ -25,7 +25,7 @@
  */
 
 import { memo, useCallback, useRef, useState } from 'react'
-import { NodeResizer, useReactFlow } from '@xyflow/react'
+import { NodeResizer } from '@xyflow/react'
 import { Lock } from 'lucide-react'
 
 import ConnectionHandles from './ConnectionHandles.jsx'
@@ -34,6 +34,7 @@ import RichLabel from './RichLabel.jsx'
 import { useChrome } from '../chrome.js'
 import { dividesX, dividesY, normalizeFrame, sectionsOf, splitFromPointer } from '../frames.js'
 import { MIN_ZONE_HEIGHT, MIN_ZONE_WIDTH } from '../layout.js'
+import { useFlow } from '../flowPoint.js'
 
 /* How wide a divider's grab area is, in screen pixels. The line itself is two pixels; this is the
    strip around it, and it is deliberately generous because the alternative to finding it is
@@ -45,7 +46,7 @@ const GRIP = 9
 const DEFAULT_LINE = '#8891aa'
 
 function FrameNode({ id, data, selected, width, height }) {
-  const { screenToFlowPosition, getZoom } = useReactFlow()
+  const { screenToFlowPosition, getZoom } = useFlow()
   const { updateData } = useChrome()
 
   const frame = normalizeFrame(data.frame)

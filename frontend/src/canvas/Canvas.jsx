@@ -43,7 +43,6 @@ import {
   addEdge,
   applyNodeChanges,
   reconnectEdge,
-  useReactFlow,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Sparkles, Tag } from 'lucide-react'
@@ -133,6 +132,7 @@ import {
 import { styleFor } from './kinds.js'
 import SelectionToolbar from './SelectionToolbar.jsx'
 import TextToolbar from './TextToolbar.jsx'
+import { useFlow } from './flowPoint.js'
 import {
   GROUP_ID_PREFIX,
   alignNodes,
@@ -241,6 +241,8 @@ export default function Canvas({
   onReassignEnd,
   /* Opens the screenshot import for identity resolution rules -- see inspector/IdentityImportDialog.jsx. */
   onImportRules,
+  /* An event card was dropped: (card data, id of the component it landed on, or null). */
+  onEventCardDrop,
   flash,
   connected = false,
   walkthroughActive = false,
@@ -258,7 +260,7 @@ export default function Canvas({
   anchorFocus = null,
   exporting = false,
 }) {
-  const { screenToFlowPosition, getNode, getInternalNode, getZoom } = useReactFlow()
+  const { screenToFlowPosition, getNode, getInternalNode, getZoom } = useFlow()
 
   /*
    * Whether the "Unbound" badge is drawn.
@@ -2015,8 +2017,13 @@ export default function Canvas({
 
       setNodes((current) => [...current, node])
       onInspect?.(node)
+      if (kind === 'event') {
+        const hit = event.target?.closest?.('.react-flow__node')?.getAttribute('data-id')
+        const under = hit ? nodes.find((entry) => entry.id === hit && entry.type !== 'zone') : null
+        onEventCardDrop?.(payload.data, under && under.data?.kind !== 'event' ? under.id : null)
+      }
     },
-    [screenToFlowPosition, nodes, topology, setNodes, onInspect, onNotify, onAdvise, onUpdateData],
+    [screenToFlowPosition, nodes, topology, setNodes, onInspect, onNotify, onAdvise, onUpdateData, onEventCardDrop],
   )
 
   /*

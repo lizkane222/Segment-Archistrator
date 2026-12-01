@@ -115,7 +115,7 @@ export default function EventsTab({ diagram, onStartSimulation }) {
     <div className="space-y-3">
       <p className="text-[11px] leading-relaxed text-twilio-gray-60">
         Events are not components — they flow through the diagram. Open a type to edit its payload
-        and run it, or click a saved event to run that one.
+        and run it, or click a saved event to load it into the editor — the ▶ beside it adds it to the walkthrough.
       </p>
 
       <p className="flex items-start gap-1.5 rounded-md bg-twilio-gray-10 px-2 py-1.5 text-[10px] leading-relaxed text-twilio-gray-60">
@@ -265,11 +265,10 @@ function SavedList({ type, list, saved, profiles = [], onRun, onEdit }) {
           <GripVertical size={11} className="shrink-0 text-twilio-gray-40" aria-hidden="true" />
           <button
             type="button"
-            onClick={() => runEntry(entry)}
-            title={`Run “${entry.name}” through the walkthrough`}
+            onClick={() => onEdit(entry)}
+            title={`Load “${entry.name}” into the editor`}
             className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-twilio-navy transition-colors hover:bg-twilio-blue-light"
           >
-            <Play size={10} className="shrink-0 text-twilio-blue" aria-hidden="true" />
             {owner(entry) && <ProfileBadge profile={owner(entry)} small />}
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
             {entry.spec && (
@@ -277,6 +276,15 @@ function SavedList({ type, list, saved, profiles = [], onRun, onEdit }) {
                 Spec
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => runEntry(entry)}
+            title={`Add “${entry.name}” to the walkthrough`}
+            aria-label={`Add ${entry.name} to the walkthrough`}
+            className="rounded p-1 text-twilio-blue transition-colors hover:bg-twilio-blue-light"
+          >
+            <Play size={11} aria-hidden="true" />
           </button>
           <button
             type="button"

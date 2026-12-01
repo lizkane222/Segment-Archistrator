@@ -29,7 +29,7 @@
  */
 
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { NodeResizer, useReactFlow } from '@xyflow/react'
+import { NodeResizer } from '@xyflow/react'
 import { Download, GripHorizontal, GripVertical, Lock, Plus } from 'lucide-react'
 
 import ConnectionHandles from './ConnectionHandles.jsx'
@@ -39,6 +39,7 @@ import RichLabel from './RichLabel.jsx'
 import { useChrome } from '../chrome.js'
 import { labelLayout } from '../labelStyle.js'
 import { styleFor } from '../kinds.js'
+import { useFlow } from '../flowPoint.js'
 import {
   MIN_COLUMN,
   MIN_ROW,
@@ -62,7 +63,7 @@ import {
 const GRIP = 5
 
 function TableNode({ id, data, selected }) {
-  const { screenToFlowPosition, getZoom } = useReactFlow()
+  const { screenToFlowPosition, getZoom } = useFlow()
   const { walkthroughActive, updateData } = useChrome()
 
   const table = normalizeTable(data.table)
