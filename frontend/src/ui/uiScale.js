@@ -27,3 +27,19 @@ export function clampScale(value) {
 export function applyUiScale(root = globalThis.document?.documentElement) {
   root?.style.setProperty('--ui-scale', String(clampScale(UI_SCALE.get())))
 }
+
+/**
+ * A stored canvas zoom, as React Flow should be given it.
+ *
+ * The canvas is drawn at CSS zoom 1 (see the `.react-flow` rule in styles/tokens.css) so the pointer
+ * maths is exact, which means a diagram saved when the whole app was drawn at 80% would open 25%
+ * larger. Saved zooms stay in "app at the UI scale" terms -- so older files and other people's
+ * scales still frame the same -- and these two convert at the edge.
+ */
+export function zoomFromStored(zoom, scale = clampScale(UI_SCALE.get())) {
+  return Number.isFinite(zoom) ? zoom * scale : zoom
+}
+
+export function zoomToStored(zoom, scale = clampScale(UI_SCALE.get())) {
+  return Number.isFinite(zoom) ? zoom / scale : zoom
+}

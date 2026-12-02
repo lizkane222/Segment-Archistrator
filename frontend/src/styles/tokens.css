@@ -402,3 +402,25 @@
   width: calc(100vw / var(--ui-scale, 1));
   height: calc(100vh / var(--ui-scale, 1));
 }
+
+/*
+ * The canvas is drawn at CSS zoom 1, however the rest of the app is scaled.
+ *
+ * React Flow turns pointer positions into flow coordinates with `clientX - getBoundingClientRect()`
+ * (drawn pixels) divided by its own zoom (layout pixels). Under the root's `zoom: 0.8` those are not
+ * the same unit, so every drag it handles itself -- moving a node, panning, drawing a connector --
+ * lagged the cursor to about 73% of the distance it travelled. Cancelling the root zoom *inside* the
+ * flow puts both back in the same unit and makes all of it exact, with nothing to correct in code.
+ *
+ * What it does not do is the panels laid over the canvas (zoom controls, toolbars), which would then
+ * be drawn at 100% beside a UI at 80%; they are scaled back down. The minimap is left alone: it does
+ * its own pointer arithmetic and would be wrong again. See canvas/flowPoint.js for the points the app
+ * converts itself.
+ */
+.react-flow {
+  zoom: calc(1 / var(--ui-scale, 1));
+}
+.react-flow .react-flow__panel,
+.react-flow .react-flow__controls {
+  zoom: var(--ui-scale, 1);
+}

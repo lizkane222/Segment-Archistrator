@@ -29,6 +29,8 @@ export default defineConfig(({ command }) => ({
     emptyOutDir: true,
   },
   test: {
+    // Browser tests (Playwright) run through `npm run test:e2e`, not here.
+    exclude: ['**/node_modules/**', 'e2e/**'],
     // Tests that execute function code opt out of the trust gate -- see src/functions/trust.js.
     setupFiles: ['./src/test/setup.js'],
   },

@@ -16,6 +16,7 @@ import { looseEnds } from './canvas/edges/looseEnds.js'
 import { editTargets } from './inspector/multiEdit.js'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import { zoomFromStored, zoomToStored } from './ui/uiScale.js'
 import { ReactFlowProvider, useOnViewportChange, useReactFlow } from '@xyflow/react'
 import { CircleCheck, KeyRound, Presentation, LogOut, MessageSquarePlus, RefreshCw, TriangleAlert, Workflow } from 'lucide-react'
 
@@ -1729,7 +1730,7 @@ function Workbench({
       /* After the nodes have actually landed: restoring a viewport before the nodes
          exist works, but fitView has nothing to measure. */
       requestAnimationFrame(() => {
-        if (layout.viewport) setViewport(layout.viewport)
+        if (layout.viewport) setViewport({ ...layout.viewport, zoom: zoomFromStored(layout.viewport.zoom) })
         else fitView({ padding: 0.15 })
       })
       return layout
@@ -2124,7 +2125,7 @@ function Workbench({
   /* The viewport is read at save time rather than tracked: it changes on every
      scroll wheel tick and none of those are edits. */
   const saveGraph = () =>
-    serializeGraph({ nodes, edges, scenarios, collapsed, viewport: getViewport() })
+    serializeGraph({ nodes, edges, scenarios, collapsed, viewport: storedViewport(getViewport()) })
 
   /* The server's read of the graph it just stored. Worth logging even though the canvas
      already advised on each move as it happened: this is computed from what was
@@ -3648,6 +3649,9 @@ function FileDropHint() {
     </div>
   )
 }
+
+/* The canvas's viewport as a diagram file stores it -- see `zoomToStored`. */
+const storedViewport = (viewport) => ({ ...viewport, zoom: zoomToStored(viewport.zoom) })
 
 const components = (count) => `${count} component${count === 1 ? '' : 's'}`
 

@@ -48,3 +48,7 @@ htmlcov/
 AWS_MIGRATION_HANDOFF.md
 SECURITY_REVIEW_HANDOFF.md
 aws_hosting.md
+
+# --- browser test output -----------------------------------------------------
+frontend/test-results/
+frontend/playwright-report/

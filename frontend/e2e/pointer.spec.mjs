@@ -1,0 +1,123 @@
+/*
+ * Where things land relative to the cursor.
+ *
+ * The app is drawn at CSS zoom 0.8 (ui/uiScale.js). React Flow measures the pointer in drawn pixels
+ * and its own transform in layout pixels, so under that zoom a dropped component, a dragged node and
+ * a moved connector end all landed short of the cursor -- by 20%, growing with the distance travelled.
+ * jsdom has no layout and cannot see any of that, which is why this is a browser test.
+ *
+ * Every test runs at 0.8 (the default) and at 1 (where it has always worked), so a failure at 0.8
+ * alone is the zoom and a failure at both is the test.
+ */
+import { expect, test } from '@playwright/test'
+
+import { centre, dragPointer, dropTile, flowNodes, openBlankCanvas } from './helpers.mjs'
+
+/* A pointer drag has to cross React Flow's own drag threshold before the node follows, so a little
+   less than the full distance is expected. Under the bug the shortfall was ~20% of the distance. */
+const TOLERANCE = 12
+
+for (const scale of [0.8, 1]) {
+  test.describe(`at UI scale ${scale}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await openBlankCanvas(page, { scale })
+      /* The first component refits the view and brings the notes lane in, which moves the canvas; the
+         second lands on a settled one. */
+      const pane = await page.locator('.react-flow__pane').first().boundingBox()
+      await dropTile(page, 'Custom component', pane.x + pane.width * 0.3, pane.y + pane.height * 0.35)
+      await expect(flowNodes(page)).toHaveCount(1)
+      /* Zoomed out so there is empty canvas around it to drop on, drag across and pan over. */
+      for (let step = 0; step < 3; step += 1) await page.locator('.react-flow__controls-zoomout').click()
+      await page.waitForTimeout(800)
+    })
+
+    /* A point in the pane, as fractions of its size -- the pane's place on the page moves with the
+       notes lane and the inspector, so nothing here is an absolute coordinate. */
+    /* A node's corner relative to the pane's. The notes lane comes and goes above the canvas as things
+       are selected, which moves both together; measured from the pane, only the gesture shows. */
+    const cornerInPane = async (page, node) => {
+      const [box, pane] = await Promise.all([node.boundingBox(), page.locator('.react-flow__pane').first().boundingBox()])
+      return { x: box.x - pane.x, y: box.y - pane.y }
+    }
+
+    const inPane = async (page, fx, fy) => {
+      const pane = await page.locator('.react-flow__pane').first().boundingBox()
+      return { x: pane.x + pane.width * fx, y: pane.y + pane.height * fy }
+    }
+
+    test('a component dropped from the palette lands under the cursor', async ({ page }) => {
+      const target = await inPane(page, 0.75, 0.6)
+      await dropTile(page, 'Custom component', target.x, target.y)
+      await expect(flowNodes(page)).toHaveCount(2)
+      const dropped = await centre(flowNodes(page).nth(1))
+      expect(Math.abs(dropped.x - target.x)).toBeLessThanOrEqual(2)
+      expect(Math.abs(dropped.y - target.y)).toBeLessThanOrEqual(2)
+    })
+
+    test('a dragged node follows the cursor', async ({ page }) => {
+      const node = flowNodes(page).first()
+      const before = await cornerInPane(page, node)
+      const grab = await centre(node)
+      await dragPointer(page, grab, { x: grab.x + 200, y: grab.y + 80 })
+      const after = await cornerInPane(page, node)
+      expect(after.x - before.x).toBeGreaterThan(200 - TOLERANCE)
+      expect(after.x - before.x).toBeLessThanOrEqual(200 + 2)
+      expect(after.y - before.y).toBeGreaterThan(80 - TOLERANCE)
+      expect(after.y - before.y).toBeLessThanOrEqual(80 + 2)
+    })
+
+    test('panning the canvas follows the cursor', async ({ page }) => {
+      const node = flowNodes(page).first()
+      const before = await cornerInPane(page, node)
+      const empty = await inPane(page, 0.6, 0.3)
+      await dragPointer(page, empty, { x: empty.x - 160, y: empty.y - 90 })
+      const after = await cornerInPane(page, node)
+      expect(before.x - after.x).toBeGreaterThan(160 - TOLERANCE)
+      expect(before.x - after.x).toBeLessThanOrEqual(160 + 2)
+      expect(before.y - after.y).toBeGreaterThan(90 - TOLERANCE)
+    })
+
+    test('a connector end being moved stays under the cursor', async ({ page }) => {
+      /* Upper right, clear of the minimap in the corner below. */
+      const second = await inPane(page, 0.85, 0.2)
+      await dropTile(page, 'Custom component', second.x, second.y)
+      await expect(flowNodes(page)).toHaveCount(2)
+      await page.waitForTimeout(500)
+
+      const handle = (node, side, role) => node.locator(`.react-flow__handle.${role}.react-flow__handle-${side}`).first()
+      const [a, b] = [flowNodes(page).nth(0), flowNodes(page).nth(1)]
+      const from = await centre(handle(a, 'right', 'source'))
+      const to = await centre(handle(b, 'left', 'target'))
+      await dragPointer(page, from, to)
+      await expect(page.locator('.react-flow__edge')).toHaveCount(1)
+
+      /* The end's grip shows once the connector is selected or hovered. Aimed at the stroke itself:
+         the connector's bounding box is mostly empty. */
+      const mid = await page.locator('.react-flow__edge path').first().evaluate((path) => {
+        const point = path.getPointAtLength(path.getTotalLength() / 2)
+        const ctm = path.getScreenCTM()
+        return { x: ctm.a * point.x + ctm.e, y: ctm.d * point.y + ctm.f }
+      })
+      await page.mouse.click(mid.x, mid.y)
+      const grip = page.getByTestId('edge-grip-target')
+      await expect(grip).toBeVisible()
+
+      await page.mouse.move(...Object.values(await centre(grip)))
+      await page.mouse.down()
+      for (const target of [await inPane(page, 0.5, 0.1), await inPane(page, 0.6, 0.45), await inPane(page, 0.15, 0.2)]) {
+        await page.mouse.move(target.x, target.y, { steps: 10 })
+        const held = await centre(page.getByTestId('edge-grip-target'))
+        expect(Math.abs(held.x - target.x)).toBeLessThanOrEqual(3)
+        expect(Math.abs(held.y - target.y)).toBeLessThanOrEqual(3)
+      }
+      await page.mouse.up()
+    })
+  })
+}
+
+test('the walkthrough toolbar is there with no paths', async ({ page }) => {
+  await openBlankCanvas(page)
+  const toolbar = page.getByRole('region', { name: 'Event walkthrough' })
+  await expect(toolbar).toBeVisible()
+  await expect(toolbar.getByText('New path')).toBeVisible()
+})
