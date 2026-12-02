@@ -74,6 +74,7 @@ import {
   droppedZoneSize,
   edgeZFor,
   growZones,
+  growZonesAndPush,
   orderForFlow,
   toFlowNode,
   toZoneNode,
@@ -2015,7 +2016,8 @@ export default function Canvas({
         zone ? toZoneLocal(zone, position, nodes) : position,
       )
 
-      setNodes((current) => [...current, node])
+      /* A drop that does not fit grows its zone, its parents, and moves what that would overlap. */
+      setNodes((current) => growZonesAndPush([...current, node]))
       onInspect?.(node)
       if (kind === 'event') {
         const hit = event.target?.closest?.('.react-flow__node')?.getAttribute('data-id')

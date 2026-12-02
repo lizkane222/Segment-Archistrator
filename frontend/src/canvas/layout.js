@@ -665,6 +665,97 @@ export function growZones(nodes) {
 }
 
 /**
+ * `growZones`, and whatever a grown zone now runs into is moved out of its way.
+ *
+ * Growing a zone to fit a new component used to leave it lying over its neighbour: Destinations
+ * taller by one card, and its bottom edge across the top of the Warehouse zone. Here the growth is
+ * followed up the tree -- Connections grows because Destinations did, and Segment because of both --
+ * and at every level the siblings past the growing edge are shifted by exactly the amount it grew.
+ * Shifting by the growth, not to a fixed gap, is what keeps whatever margin was there: two zones 20px
+ * apart stay 20px apart, and two 200px apart stay 200px apart.
+ *
+ * "Past the growing edge" is: below it and overlapping it horizontally, for height; to its right and
+ * overlapping it vertically, for width -- plus anything lined up behind those, so the neighbour's own
+ * neighbours do not end up under it. Positions are relative to the parent, so moving a zone carries
+ * everything inside it.
+ *
+ * Only for a deliberate, one-off growth like a drop. A zone dragged larger by its handle or dragged
+ * about by hand keeps using plain `growZones`, which leaves its neighbours where they were put.
+ */
+export function growZonesAndPush(nodes) {
+  let current = nodes ?? []
+  /* Each pass can grow a parent that a shift has just pushed against, so repeat to a fixpoint; the cap
+     is only a guard against a malformed tree. */
+  for (let pass = 0; pass < 12; pass += 1) {
+    const grown = growZones(current)
+    if (grown === current) return current
+
+    const before = new Map(current.map((node) => [node.id, node]))
+    const shifts = new Map()
+    const addShift = (id, dx, dy) => {
+      const had = shifts.get(id) ?? { dx: 0, dy: 0 }
+      shifts.set(id, { dx: had.dx + dx, dy: had.dy + dy })
+    }
+
+    for (const zone of grown) {
+      if (zone.type !== 'zone') continue
+      const was = zoneSize(before.get(zone.id))
+      const now = zoneSize(zone)
+      const dh = now.height - was.height
+      const dw = now.width - was.width
+      if (dh <= 0 && dw <= 0) continue
+
+      const siblings = grown.filter(
+        (other) => other.id !== zone.id && (other.parentId ?? null) === (zone.parentId ?? null),
+      )
+      const box = (node) => {
+        const size = node.type === 'zone' ? zoneSize(node) : childExtent(node)
+        return { x: node.position.x, y: node.position.y, width: size.width, height: size.height }
+      }
+      const at = box(zone)
+      const overlapX = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
+      const overlapY = (a, b) => a.y < b.y + b.height && b.y < a.y + a.height
+
+      /* Everything lined up behind the growing edge, then what is lined up behind that. */
+      const behind = (isPast, overlaps, seed) => {
+        const found = new Set()
+        const queue = [seed]
+        while (queue.length) {
+          const edge = queue.pop()
+          for (const other of siblings) {
+            if (found.has(other.id)) continue
+            const there = box(other)
+            if (isPast(edge, there) && overlaps(edge, there)) {
+              found.add(other.id)
+              queue.push(there)
+            }
+          }
+        }
+        return found
+      }
+
+      if (dh > 0) {
+        const edge = { ...at, width: now.width, height: was.height }
+        for (const id of behind((from, to) => to.y >= from.y + from.height - 1, overlapX, edge)) addShift(id, 0, dh)
+      }
+      if (dw > 0) {
+        const edge = { ...at, width: was.width, height: now.height }
+        for (const id of behind((from, to) => to.x >= from.x + from.width - 1, overlapY, edge)) addShift(id, dw, 0)
+      }
+    }
+
+    current = shifts.size
+      ? grown.map((node) => {
+          const shift = shifts.get(node.id)
+          return shift ? { ...node, position: { x: node.position.x + shift.dx, y: node.position.y + shift.dy } } : node
+        })
+      : grown
+    if (!shifts.size) return current
+  }
+  return current
+}
+
+/**
  * A zone resize, floored at the box its own contents occupy.
  *
  * ## What this replaces, and why

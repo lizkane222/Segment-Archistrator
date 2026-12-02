@@ -121,3 +121,36 @@ test('the walkthrough toolbar is there with no paths', async ({ page }) => {
   await expect(toolbar).toBeVisible()
   await expect(toolbar.getByText('New path')).toBeVisible()
 })
+
+/*
+ * A component dropped where it does not fit grows its zone, the zones around that, and moves the
+ * zone below out of the way by the same amount -- the gap between them stays what it was.
+ */
+test('dropping into a full zone grows it and moves the zone below, keeping the gap', async ({ page }) => {
+  await openBlankCanvas(page)
+  await page.locator('input[type=file]').first().setInputFiles(new URL('./fixtures/zones.json', import.meta.url).pathname)
+  await expect(page.locator('.react-flow__node-zone')).toHaveCount(4)
+  /* Zoomed out so the zone that gets pushed down stays on screen -- off-screen nodes are not rendered. */
+  for (let step = 0; step < 3; step += 1) await page.locator('.react-flow__controls-zoomout').click()
+  await page.waitForTimeout(800)
+
+  const zone = (id) => page.locator(`.react-flow__node-zone[data-id="zone-${id}"]`)
+  const box = async (id) => zone(id).boundingBox()
+  const gapBetween = async () => {
+    const [connections, warehouse] = [await box('connections'), await box('warehouse')]
+    return warehouse.y - (connections.y + connections.height)
+  }
+  const gapBefore = await gapBetween()
+  const destinationsBefore = await box('destinations')
+
+  /* Onto the lower edge of Destinations, so the card hangs over it. */
+  await dropTile(page, 'Custom component', destinationsBefore.x + destinationsBefore.width / 2, destinationsBefore.y + destinationsBefore.height - 10)
+  await expect(flowNodes(page)).toHaveCount(2)
+  await page.waitForTimeout(500)
+
+  const destinationsAfter = await box('destinations')
+  expect(destinationsAfter.height).toBeGreaterThan(destinationsBefore.height)
+  expect(Math.abs((await gapBetween()) - gapBefore)).toBeLessThanOrEqual(1)
+  const [connections, destinations] = [await box('connections'), destinationsAfter]
+  expect(connections.y + connections.height).toBeGreaterThanOrEqual(destinations.y + destinations.height)
+})

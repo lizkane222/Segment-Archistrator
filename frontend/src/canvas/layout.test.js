@@ -22,6 +22,7 @@ import {
   componentSize,
   droppedZoneSize,
   growZones,
+  growZonesAndPush,
   clampZoneResize,
   minZoneSize,
   orderForFlow,
@@ -1179,5 +1180,84 @@ describe('edgeZFor', () => {
     /* The grips and the edges' svgs share one stacking context. Lifting the selected edge above its
        own grips made its hit-stroke swallow every press on an end ring or a bend handle. */
     expect(EDGE_HANDLE_Z).toBeGreaterThan(edgeZFor({ id: 'e1', selected: true }))
+  })
+})
+
+describe('growZonesAndPush', () => {
+  const zoneAt = (id, x, y, width, height, parent) => ({
+    id: zoneNodeId(id),
+    type: 'zone',
+    position: { x, y },
+    width,
+    height,
+    data: { id },
+    ...(parent ? { parentId: zoneNodeId(parent) } : {}),
+  })
+  const part = (id, parent, x, y) => ({
+    id,
+    type: 'segmentNode',
+    parentId: zoneNodeId(parent),
+    position: { x, y },
+    data: { id, zone: parent },
+  })
+  const by = (nodes, id) => nodes.find((node) => node.id === id)
+
+  /* Segment holds Connections (above) and Warehouse (20px below it); Connections holds Destinations. */
+  const diagram = (dropY) => [
+    zoneAt('segment', 0, 0, 800, 700),
+    zoneAt('connections', 20, 20, 700, 300, 'segment'),
+    zoneAt('destinations', 20, 20, 400, 240, 'connections'),
+    zoneAt('warehouse', 20, 340, 700, 200, 'segment'),
+    part('inside-warehouse', 'warehouse', 30, 50),
+    part('dest', 'destinations', 20, 40),
+    part('dropped', 'destinations', 20, dropY),
+  ]
+
+  it('leaves everything alone when the component fits', () => {
+    const nodes = diagram(120)
+    expect(growZonesAndPush(nodes)).toBe(nodes)
+  })
+
+  it('grows the zone and its parents, and moves the zone below by the growth', () => {
+    const before = diagram(120)
+    const after = growZonesAndPush(diagram(400))
+    const grew = zoneSize(by(after, zoneNodeId('destinations'))).height - zoneSize(by(before, zoneNodeId('destinations'))).height
+    expect(grew).toBeGreaterThan(0)
+
+    /* The parent grows to cover it (by less than the child did: it had room to spare). */
+    const destinations = by(after, zoneNodeId('destinations'))
+    expect(zoneSize(by(after, zoneNodeId('connections'))).height).toBeGreaterThanOrEqual(
+      destinations.position.y + zoneSize(destinations).height,
+    )
+
+    /* The gap between Connections and Warehouse is what it was: 20px. */
+    const connections = by(after, zoneNodeId('connections'))
+    const warehouse = by(after, zoneNodeId('warehouse'))
+    expect(warehouse.position.y - (connections.position.y + zoneSize(connections).height)).toBe(20)
+    expect(warehouse.position.y).toBeGreaterThan(340)
+
+    /* What was inside Warehouse comes with it, unchanged relative to it, and Segment still covers it. */
+    expect(by(after, 'inside-warehouse').position).toEqual({ x: 30, y: 50 })
+    const segment = by(after, zoneNodeId('segment'))
+    expect(zoneSize(segment).height).toBeGreaterThanOrEqual(warehouse.position.y + zoneSize(warehouse).height)
+  })
+
+  it('does not move siblings beside the zone, only those past its growing edge', () => {
+    const nodes = [...diagram(400), zoneAt('sources', 440, 20, 200, 240, 'connections')]
+    const after = growZonesAndPush(nodes)
+    expect(by(after, zoneNodeId('sources')).position).toEqual({ x: 440, y: 20 })
+  })
+
+  it('moves a sibling to the right by the width it grew', () => {
+    const nodes = [
+      zoneAt('segment', 0, 0, 900, 400),
+      zoneAt('a', 20, 20, 300, 200, 'segment'),
+      zoneAt('b', 340, 20, 200, 200, 'segment'),
+      part('wide', 'a', 200, 20),
+    ]
+    const after = growZonesAndPush(nodes)
+    const a = by(after, zoneNodeId('a'))
+    const b = by(after, zoneNodeId('b'))
+    expect(b.position.x - (a.position.x + zoneSize(a).width)).toBe(20)
   })
 })
