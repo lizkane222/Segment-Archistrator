@@ -154,3 +154,28 @@ test('dropping into a full zone grows it and moves the zone below, keeping the g
   const [connections, destinations] = [await box('connections'), destinationsAfter]
   expect(connections.y + connections.height).toBeGreaterThanOrEqual(destinations.y + destinations.height)
 })
+
+test('dragging a component to a zone edge grows the zone and moves the zone below, keeping the gap', async ({ page }) => {
+  await openBlankCanvas(page)
+  await page.locator('input[type=file]').first().setInputFiles(new URL('./fixtures/zones.json', import.meta.url).pathname)
+  await expect(page.locator('.react-flow__node-zone')).toHaveCount(4)
+  for (let step = 0; step < 3; step += 1) await page.locator('.react-flow__controls-zoomout').click()
+  await page.waitForTimeout(800)
+
+  const zone = (id) => page.locator(`.react-flow__node-zone[data-id="zone-${id}"]`)
+  const gapBetween = async () => {
+    const [connections, warehouse] = [await zone('connections').boundingBox(), await zone('warehouse').boundingBox()]
+    return warehouse.y - (connections.y + connections.height)
+  }
+  const gapBefore = await gapBetween()
+  const destinations = await zone('destinations').boundingBox()
+  const card = flowNodes(page).first()
+  const grab = await centre(card)
+
+  /* Past the bottom of Destinations: the card hangs over the edge, so the zone has to give. */
+  await dragPointer(page, grab, { x: grab.x, y: destinations.y + destinations.height - 4 })
+  await page.waitForTimeout(500)
+
+  expect((await zone('destinations').boundingBox()).height).toBeGreaterThan(destinations.height)
+  expect(Math.abs((await gapBetween()) - gapBefore)).toBeLessThanOrEqual(1)
+})

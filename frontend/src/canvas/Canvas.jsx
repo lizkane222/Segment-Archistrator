@@ -922,8 +922,9 @@ export default function Canvas({
     if (kind && !isValidPlacement(topology, kind, zone.data)) {
       onAdvise?.(explainMisplacement({ topology, kind, attemptedZone: zone.data }), reassigningNode.id)
     }
+    const grow = movingZone ? growZones : growZonesAndPush
     setNodes((current) =>
-      growZones(current.map((node) => (node.id === reassigningNode.id ? withParent(node, zone, position) : node))),
+      grow(current.map((node) => (node.id === reassigningNode.id ? withParent(node, zone, position) : node))),
     )
     onNotify?.({ tone: 'success', message: `Moved “${labelOfMoving}” into ${zone.data?.label ?? 'that zone'}.` })
     endReassign()
@@ -1423,7 +1424,13 @@ export default function Canvas({
         }),
       )
 
-      if (!shifted) return
+      /* That guard compares against nodes React Flow has already moved (see above), so it can return
+         here on a drag that plainly moved a card. Growth has to run regardless: it changes nothing --
+         same array back -- unless a card now hangs over its zone, and a click is not that. */
+      if (!shifted) {
+        if (moved.some((item) => item.type !== 'zone')) setNodes((current) => growZonesAndPush(current))
+        return
+      }
 
       /* Computed twice, deliberately, and cheaply -- once here over the props to work out
          what to *say*, and once inside the updater below to work out what to *store*. The
@@ -1433,7 +1440,11 @@ export default function Canvas({
       const preview = rehomeDragged(documentNodes, moved, topology)
       for (const advisory of preview.advisories) onAdvise?.(advisory.message, advisory.nodeId)
 
-      setNodes((current) => growZones(rehomeDragged(current, moved, topology).nodes))
+      /* A component let go where its zone has no room grows the zone and moves what that would overlap,
+         the same as a drop from the palette. A zone dragged by hand keeps plain `growZones`: placing
+         one against its neighbours is a decision, and pushing them aside would undo it. */
+      const grow = moved.some((item) => item.type !== 'zone') ? growZonesAndPush : growZones
+      setNodes((current) => grow(rehomeDragged(current, moved, topology).nodes))
 
       /* A mapping dropped onto its destination is a fact about the drop, not
          something the user should have to draw separately -- see attachTargetFor. */
