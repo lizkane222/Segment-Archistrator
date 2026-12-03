@@ -1067,3 +1067,38 @@ describe('handlesVisible', () => {
     expect(handlesVisible({ movingEnd: { end: 'source' }, onWaypoints: undefined })).toBe(false)
   })
 })
+
+describe('orthogonalCorners: a one-corner route must not double back through an end', () => {
+  /* Leaves the bottom of a card and arrives at the left of one below and to its left: the card the
+     line is going *into* sits between the line and its own left side. The old corner ran the last leg
+     left across that card's body, so the line appeared to land in its middle. */
+  const route = {
+    source: { x: 800, y: 600 },
+    target: { x: 780, y: 700 },
+    sourcePosition: 'bottom',
+    targetPosition: 'left',
+  }
+
+  it('goes round the outside of the target instead of through it', () => {
+    const corners = orthogonalCorners(route)
+    /* The last leg into the stub at x=760 comes from above, and the stub is left of the target's side. */
+    const stub = corners[corners.length - 1]
+    expect(stub.x).toBeLessThan(route.target.x)
+    const before = corners[corners.length - 2]
+    expect(before.x).toBeLessThanOrEqual(stub.x)
+  })
+
+  it('leaves a route that was already fine exactly as it was', () => {
+    const corners = orthogonalCorners({
+      source: { x: 0, y: 0 },
+      target: { x: 300, y: 200 },
+      sourcePosition: 'bottom',
+      targetPosition: 'left',
+    })
+    expect(corners).toEqual([
+      { x: 0, y: 20 },
+      { x: 0, y: 200 },
+      { x: 280, y: 200 },
+    ])
+  })
+})

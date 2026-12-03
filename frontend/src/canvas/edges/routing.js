@@ -301,6 +301,24 @@ export function orthogonalCorners({ source, target, sourcePosition, targetPositi
     const fromTarget = [{ x: toGap.x, y: fromGap.y }]
     if (horizontal) middle = sourceDirection.x === sign ? fromTarget : fromSource
     else middle = sourceDirection.y === sign ? fromSource : fromTarget
+
+    /*
+     * A one-corner route is only right if it does not double back through either end.
+     *
+     * Leaving the bottom of a card and arriving at the *left* of one that sits below and to the left
+     * is the case this was written for: the usual corner is level with the target, to the right of
+     * its stub, so the last leg runs left across the target's own body to reach the stub and then
+     * back out to the side -- a line that appears to land in the middle of the component. When the
+     * default corner reverses at either end, the other corner is tried; if it does not, the default
+     * stays, so every route that was already fine is drawn exactly as before.
+     */
+    const reverses = (corner) =>
+      (corner.x - fromGap.x) * sourceDirection.x + (corner.y - fromGap.y) * sourceDirection.y < -0.5 ||
+      (toGap.x - corner.x) * -targetDirection.x + (toGap.y - corner.y) * -targetDirection.y < -0.5
+    if (reverses(middle[0])) {
+      const other = middle === fromSource ? fromTarget : fromSource
+      if (!reverses(other[0])) middle = other
+    }
   }
 
   /*

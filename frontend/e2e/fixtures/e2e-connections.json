@@ -1,0 +1,293 @@
+{
+ "format": "segment-builder-diagram",
+ "version": 1,
+ "name": "E2E connections",
+ "description": "",
+ "graph": {
+  "nodes": [
+   {
+    "id": "ph:source-web",
+    "kind": "source",
+    "name": "Source",
+    "zone": "sources",
+    "bound": false,
+    "style": {
+     "shape": "rounded",
+     "borderStyle": "solid",
+     "borderWidth": 1
+    },
+    "position": {
+     "x": 34,
+     "y": 74
+    },
+    "collapsed": false,
+    "description": "",
+    "binds": {
+     "kind": "source"
+    },
+    "bindable": true
+   },
+   {
+    "id": "ph:mapping",
+    "kind": "destination_mapping",
+    "name": "Mapping",
+    "zone": "destinations",
+    "bound": false,
+    "style": {
+     "shape": "rounded",
+     "borderStyle": "solid",
+     "borderWidth": 1
+    },
+    "position": {
+     "x": 325,
+     "y": 69
+    },
+    "collapsed": false,
+    "description": "",
+    "binds": {
+     "kind": "destination_mapping"
+    },
+    "bindable": true
+   },
+   {
+    "id": "ph:destination",
+    "kind": "destination",
+    "name": "Destination",
+    "zone": "destinations",
+    "bound": false,
+    "style": {
+     "shape": "rounded",
+     "borderStyle": "solid",
+     "borderWidth": 1
+    },
+    "position": {
+     "x": 30,
+     "y": 74
+    },
+    "collapsed": false,
+    "description": "",
+    "binds": {
+     "kind": "destination"
+    },
+    "bindable": true
+   },
+   {
+    "id": "ph:downstream-destination",
+    "kind": "destination",
+    "name": "Destination",
+    "zone": "custom:zone:a31670c9",
+    "bound": false,
+    "style": {
+     "shape": "rounded",
+     "borderStyle": "solid",
+     "borderWidth": 1
+    },
+    "position": {
+     "x": 37,
+     "y": 131
+    },
+    "collapsed": false,
+    "description": "",
+    "binds": {
+     "kind": "destination"
+    },
+    "bindable": true
+   },
+   {
+    "id": "ph:custom-app",
+    "kind": "custom",
+    "name": "Web App",
+    "zone": "custom:upstream",
+    "bound": false,
+    "style": {
+     "shape": "rounded",
+     "borderStyle": "solid",
+     "borderWidth": 1
+    },
+    "position": {
+     "x": 28,
+     "y": 131
+    },
+    "collapsed": false,
+    "description": ""
+   },
+   {
+    "id": "manual:event:17373c56",
+    "kind": "event",
+    "name": "Products Searched",
+    "size": {
+     "width": 240
+    },
+    "zone": "custom:upstream",
+    "bound": true,
+    "style": null,
+    "bindable": false,
+    "position": {
+     "x": 35,
+     "y": 195
+    },
+    "collapsed": false,
+    "eventType": "track",
+    "description": "",
+    "shownFields": [],
+    "eventPayload": {
+     "type": "track",
+     "event": "Products Searched",
+     "userId": "user_1234",
+     "properties": {
+      "query": "blue roses"
+     }
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "ph:custom-app->ph:source-web",
+    "source": "ph:custom-app",
+    "target": "ph:source-web",
+    "sourceHandle": "e",
+    "targetHandle": "w",
+    "phase": null,
+    "discovered": false,
+    "targetAnchor": "free:left:0.50"
+   },
+   {
+    "id": "ph:source-web->ph:destination",
+    "source": "ph:source-web",
+    "target": "ph:destination",
+    "sourceHandle": "e",
+    "targetHandle": "w",
+    "phase": null,
+    "discovered": false,
+    "targetAnchor": "free:left:0.50"
+   },
+   {
+    "id": "ph:destination->ph:mapping",
+    "source": "ph:destination",
+    "target": "ph:mapping",
+    "sourceHandle": "e",
+    "targetHandle": "w",
+    "phase": "post",
+    "discovered": false,
+    "targetAnchor": "free:left:0.43"
+   },
+   {
+    "id": "ph:mapping->ph:downstream-destination",
+    "source": "ph:mapping",
+    "target": "ph:downstream-destination",
+    "sourceHandle": "e",
+    "targetHandle": "w",
+    "phase": null,
+    "discovered": false,
+    "sourceAnchor": "free:right:0.50",
+    "targetAnchor": "free:left:0.50"
+   }
+  ],
+  "zones": [
+   {
+    "id": "segment",
+    "label": "Segment",
+    "order": 0,
+    "style": {
+     "borderStyle": "dotted"
+    },
+    "position": {
+     "x": 23,
+     "y": 9
+    },
+    "width": 1438,
+    "height": 468,
+    "description": "",
+    "color": "#0e7c3a"
+   },
+   {
+    "id": "connections",
+    "label": "Connections",
+    "order": 0,
+    "style": {
+     "borderStyle": "dotted"
+    },
+    "position": {
+     "x": 34,
+     "y": 53
+    },
+    "width": 1342,
+    "height": 351,
+    "description": "",
+    "parent": "segment"
+   },
+   {
+    "id": "sources",
+    "label": "Sources",
+    "order": 0,
+    "style": {
+     "borderStyle": "dotted"
+    },
+    "position": {
+     "x": 47,
+     "y": 57
+    },
+    "width": 591,
+    "height": 246,
+    "description": "",
+    "parent": "connections",
+    "color": "#0263e0"
+   },
+   {
+    "id": "destinations",
+    "label": "Destinations",
+    "order": 0,
+    "style": {
+     "borderStyle": "dotted"
+    },
+    "position": {
+     "x": 676,
+     "y": 57
+    },
+    "width": 597,
+    "height": 246,
+    "description": "",
+    "parent": "connections",
+    "color": "#0263e0"
+   },
+   {
+    "id": "custom:zone:a31670c9",
+    "label": "Destinations",
+    "order": 0,
+    "style": {
+     "borderStyle": "dotted"
+    },
+    "position": {
+     "x": 1476,
+     "y": 62
+    },
+    "width": 292,
+    "height": 351,
+    "description": "",
+    "custom": true
+   },
+   {
+    "id": "custom:upstream",
+    "label": "App / Mobile / Server / Warehouse",
+    "order": 0,
+    "style": {
+     "borderStyle": "dotted"
+    },
+    "position": {
+     "x": -298,
+     "y": 62
+    },
+    "width": 307,
+    "height": 351,
+    "description": "",
+    "custom": true
+   }
+  ],
+  "scenarios": [],
+  "viewport": {
+   "x": 326,
+   "y": 458,
+   "zoom": 1.212
+  }
+ }
+}

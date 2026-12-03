@@ -236,3 +236,60 @@ test('moving a zone over its sibling zones makes them give way, as a row', async
   expect(unify.y).toBeGreaterThan(unifyBefore.y)
   expect(engage.y).toBeGreaterThan(engageBefore.y)
 })
+
+/*
+ * A connector must never run through the body of either component it joins -- that reads as it landing
+ * in the middle of the card. Moved about every way, in a diagram whose connectors all carry stored side
+ * anchors (so Auto cannot re-face them), none may.
+ */
+test('connectors never run through the components they join', async ({ page }) => {
+  await openBlankCanvas(page)
+  await page.locator('input[type=file]').first().setInputFiles(new URL('./fixtures/e2e-connections.json', import.meta.url).pathname)
+  await expect(page.locator('.react-flow__edge')).toHaveCount(4)
+  await page.locator('.react-flow__controls-fitview').click()
+  await page.waitForTimeout(800)
+
+  const crossings = () =>
+    page.evaluate(() => {
+      const boxes = Object.fromEntries(
+        [...document.querySelectorAll('.react-flow__node:not(.react-flow__node-zone)')].map((node) => {
+          const r = node.getBoundingClientRect()
+          return [node.dataset.id, { l: r.left + 3, t: r.top + 3, r: r.right - 3, b: r.bottom - 3 }]
+        }),
+      )
+      const found = []
+      for (const edge of document.querySelectorAll('.react-flow__edge')) {
+        const [source, target] = (edge.dataset.id ?? '').replace(/^xy-edge__/, '').split('->')
+        const path = edge.querySelector('path')
+        if (!path) continue
+        const ctm = path.getScreenCTM()
+        for (let at = 0; at <= path.getTotalLength(); at += 2) {
+          const p = path.getPointAtLength(at)
+          const x = ctm.a * p.x + ctm.e
+          const y = ctm.d * p.y + ctm.f
+          for (const id of [source, target]) {
+            const b = boxes[id]
+            if (b && x > b.l && x < b.r && y > b.t && y < b.b) found.push(`${edge.dataset.id} through ${id}`)
+          }
+        }
+      }
+      return [...new Set(found)]
+    })
+
+  const move = async (id, dx, dy) => {
+    const grab = await centre(page.locator(`.react-flow__node[data-id="${id}"]`))
+    await dragPointer(page, grab, { x: grab.x + dx, y: grab.y + dy })
+    await page.waitForTimeout(400)
+  }
+
+  expect(await crossings()).toEqual([])
+  for (const [id, dx, dy] of [
+    ['ph:mapping', -150, 120],
+    ['ph:destination', 0, -120],
+    ['ph:source-web', 150, 130],
+    ['ph:destination', -200, 50],
+  ]) {
+    await move(id, dx, dy)
+    expect(await crossings()).toEqual([])
+  }
+})
