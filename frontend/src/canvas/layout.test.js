@@ -23,6 +23,7 @@ import {
   droppedZoneSize,
   growZones,
   growZonesAndPush,
+  makeRoomForMovedZones,
   clampZoneResize,
   minZoneSize,
   orderForFlow,
@@ -1267,5 +1268,55 @@ describe('growZonesAndPush', () => {
     const a = by(after, zoneNodeId('a'))
     const b = by(after, zoneNodeId('b'))
     expect(b.position.x - (a.position.x + zoneSize(a).width)).toBe(20)
+  })
+})
+
+describe('makeRoomForMovedZones', () => {
+  const zoneAt = (id, x, y, width, height, parent) => ({
+    id: zoneNodeId(id),
+    type: 'zone',
+    position: { x, y },
+    width,
+    height,
+    data: { id },
+    ...(parent ? { parentId: zoneNodeId(parent) } : {}),
+  })
+  const by = (nodes, id) => nodes.find((node) => node.id === zoneNodeId(id))
+
+  /* Segment holds Unify and Engage side by side, and Warehouse above them. */
+  const diagram = (warehouseY) => [
+    zoneAt('segment', 0, 0, 1000, 1000),
+    zoneAt('warehouse', 20, warehouseY, 960, 150, 'segment'),
+    zoneAt('unify', 20, 300, 450, 400, 'segment'),
+    zoneAt('engage', 500, 300, 450, 400, 'segment'),
+    zoneAt('below', 20, 720, 450, 100, 'segment'),
+  ]
+
+  it('does nothing when the moved zone lands on nothing', () => {
+    const nodes = diagram(100)
+    expect(makeRoomForMovedZones(nodes, [zoneNodeId('warehouse')])).toBe(nodes)
+  })
+
+  it('pushes the zones it lands on down, together, with a margin', () => {
+    const after = makeRoomForMovedZones(diagram(250), [zoneNodeId('warehouse')])
+    const warehouse = by(after, 'warehouse')
+    const unify = by(after, 'unify')
+    const engage = by(after, 'engage')
+    /* Clear of Warehouse, by the margin. */
+    expect(unify.position.y - (warehouse.position.y + 150)).toBe(20)
+    /* A row stays a row. */
+    expect(engage.position.y).toBe(unify.position.y)
+    /* And what was beneath them goes down by the same amount. */
+    expect(by(after, 'below').position.y - unify.position.y).toBe(720 - 300)
+    /* The parent grows to cover them. */
+    const segment = by(after, 'segment')
+    expect(zoneSize(segment).height).toBeGreaterThanOrEqual(by(after, 'below').position.y + 100)
+  })
+
+  it('pushes sideways when that is the least overlap', () => {
+    const nodes = [zoneAt('segment', 0, 0, 1200, 600), zoneAt('a', 20, 20, 300, 300, 'segment'), zoneAt('b', 300, 20, 300, 300, 'segment')]
+    const after = makeRoomForMovedZones(nodes, [zoneNodeId('a')])
+    expect(by(after, 'b').position.x - (by(after, 'a').position.x + 300)).toBe(20)
+    expect(by(after, 'b').position.y).toBe(20)
   })
 })

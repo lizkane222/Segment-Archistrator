@@ -208,3 +208,31 @@ test('a neighbour already tucked under the growing zone still moves with it', as
   expect((await zone('connections').boundingBox()).height).toBeGreaterThan(connectionsBefore.height)
   expect(Math.abs((await gap()) - gapBefore)).toBeLessThanOrEqual(1.5)
 })
+
+test('moving a zone over its sibling zones makes them give way, as a row', async ({ page }) => {
+  await openBlankCanvas(page)
+  await page.locator('input[type=file]').first().setInputFiles(new URL('./fixtures/sibling-zones.json', import.meta.url).pathname)
+  await expect(page.locator('.react-flow__node-zone')).toHaveCount(4)
+  for (let step = 0; step < 2; step += 1) await page.locator('.react-flow__controls-zoomout').click()
+  await page.waitForTimeout(800)
+
+  const zone = (id) => page.locator(`.react-flow__node-zone[data-id="zone-${id}"]`)
+  const [unifyBefore, engageBefore] = [await zone('unify').boundingBox(), await zone('engage').boundingBox()]
+  const warehouse = await zone('warehouses').boundingBox()
+
+  /* By the header strip, which is the only part of a zone that drags. */
+  const handle = await zone('warehouses').locator('.zone-handle').first().boundingBox()
+  const grab = { x: handle.x + 20, y: handle.y + handle.height / 2 }
+  await dragPointer(page, grab, { x: grab.x, y: grab.y + (unifyBefore.y - warehouse.y) + 20 })
+  await page.waitForTimeout(600)
+
+  const [moved, unify, engage] = [await zone('warehouses').boundingBox(), await zone('unify').boundingBox(), await zone('engage').boundingBox()]
+  expect(moved.y).toBeGreaterThan(warehouse.y)
+  /* Unify and Engage are clear of Warehouse... */
+  expect(unify.y).toBeGreaterThanOrEqual(moved.y + moved.height)
+  expect(engage.y).toBeGreaterThanOrEqual(moved.y + moved.height)
+  /* ...and still level with one another. */
+  expect(Math.abs(unify.y - engage.y)).toBeLessThanOrEqual(1)
+  expect(unify.y).toBeGreaterThan(unifyBefore.y)
+  expect(engage.y).toBeGreaterThan(engageBefore.y)
+})

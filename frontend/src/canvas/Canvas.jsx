@@ -75,6 +75,7 @@ import {
   edgeZFor,
   growZones,
   growZonesAndPush,
+  makeRoomForMovedZones,
   orderForFlow,
   toFlowNode,
   toZoneNode,
@@ -1427,8 +1428,12 @@ export default function Canvas({
       /* That guard compares against nodes React Flow has already moved (see above), so it can return
          here on a drag that plainly moved a card. Growth has to run regardless: it changes nothing --
          same array back -- unless a card now hangs over its zone, and a click is not that. */
+      /* Zones that really moved -- by the snapshot taken when the drag began, since the comparison above
+         cannot say. A click on a zone header is not a move, and must not shove its neighbours. */
+      const movedZones = moved.filter((item) => item.type === 'zone' && deltaOf(item.id)).map((item) => item.id)
       if (!shifted) {
         if (moved.some((item) => item.type !== 'zone')) setNodes((current) => growZonesAndPush(current))
+        if (movedZones.length) setNodes((current) => makeRoomForMovedZones(growZones(current), movedZones))
         return
       }
 
@@ -1441,10 +1446,14 @@ export default function Canvas({
       for (const advisory of preview.advisories) onAdvise?.(advisory.message, advisory.nodeId)
 
       /* A component let go where its zone has no room grows the zone and moves what that would overlap,
-         the same as a drop from the palette. A zone dragged by hand keeps plain `growZones`: placing
-         one against its neighbours is a decision, and pushing them aside would undo it. */
+         the same as a drop from the palette. A zone dragged by hand grows its parents as before, and
+         then the siblings it landed on move out of its way (`makeRoomForMovedZones`). */
       const grow = moved.some((item) => item.type !== 'zone') ? growZonesAndPush : growZones
-      setNodes((current) => grow(rehomeDragged(current, moved, topology).nodes))
+      setNodes((current) => {
+        const homed = rehomeDragged(current, moved, topology).nodes
+        /* A zone moved by hand that is still a sibling of what it landed on makes them give way. */
+        return movedZones.length ? makeRoomForMovedZones(grow(homed), movedZones) : grow(homed)
+      })
 
       /* A mapping dropped onto its destination is a fact about the drop, not
          something the user should have to draw separately -- see attachTargetFor. */

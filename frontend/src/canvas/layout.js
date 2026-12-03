@@ -664,6 +664,33 @@ export function growZones(nodes) {
   return changed ? next : list
 }
 
+/* A node's box in its parent's coordinates, zone or component. */
+function boxOf(node) {
+  const size = node.type === 'zone' ? zoneSize(node) : childExtent(node)
+  return { x: node.position.x, y: node.position.y, width: size.width, height: size.height }
+}
+const overlapX = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
+const overlapY = (a, b) => a.y < b.y + b.height && b.y < a.y + a.height
+
+/* Everything lined up behind `seed` -- past it by `isPast`, and sharing a lane by `overlaps` -- and then
+   what is lined up behind each of those, so a pushed neighbour's own neighbours go with it. */
+function lineUpBehind(siblings, seed, isPast, overlaps) {
+  const found = new Set()
+  const queue = [seed]
+  while (queue.length) {
+    const edge = queue.pop()
+    for (const other of siblings) {
+      if (found.has(other.id)) continue
+      const there = boxOf(other)
+      if (isPast(edge, there) && overlaps(edge, there)) {
+        found.add(other.id)
+        queue.push(there)
+      }
+    }
+  }
+  return found
+}
+
 /**
  * `growZones`, and whatever a grown zone now runs into is moved out of its way.
  *
@@ -710,31 +737,9 @@ export function growZonesAndPush(nodes) {
       const siblings = grown.filter(
         (other) => other.id !== zone.id && (other.parentId ?? null) === (zone.parentId ?? null),
       )
-      const box = (node) => {
-        const size = node.type === 'zone' ? zoneSize(node) : childExtent(node)
-        return { x: node.position.x, y: node.position.y, width: size.width, height: size.height }
-      }
+      const box = boxOf
       const at = box(zone)
-      const overlapX = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
-      const overlapY = (a, b) => a.y < b.y + b.height && b.y < a.y + a.height
-
-      /* Everything lined up behind the growing edge, then what is lined up behind that. */
-      const behind = (isPast, overlaps, seed) => {
-        const found = new Set()
-        const queue = [seed]
-        while (queue.length) {
-          const edge = queue.pop()
-          for (const other of siblings) {
-            if (found.has(other.id)) continue
-            const there = box(other)
-            if (isPast(edge, there) && overlaps(edge, there)) {
-              found.add(other.id)
-              queue.push(there)
-            }
-          }
-        }
-        return found
-      }
+      const behind = (isPast, overlaps, seed) => lineUpBehind(siblings, seed, isPast, overlaps)
 
       if (dh > 0) {
         const edge = { ...at, width: now.width, height: was.height }
@@ -755,6 +760,80 @@ export function growZonesAndPush(nodes) {
     if (!shifts.size) return current
   }
   return current
+}
+
+/**
+ * Zones that a moved zone now lands on move out of its way.
+ *
+ * Dragging Warehouse down over Unify and Engage used to leave all three on top of one another. A zone
+ * that stays a sibling (it was not dropped *into* another zone -- that case re-parents it, and its
+ * old neighbours are not affected) now makes room: each sibling it overlaps is pushed along the axis
+ * where it is least overlapped, away from the moved zone, by the overlap plus a margin. Siblings
+ * pushed the same way all move by the same amount, so a row of zones stays a row, and anything lined
+ * up behind them goes along. Parents then grow to cover it all, and push their own neighbours -- see
+ * `growZonesAndPush`.
+ *
+ * @param movedIds  ids of the zones that were just moved by hand
+ */
+export function makeRoomForMovedZones(nodes, movedIds) {
+  const list = nodes ?? []
+  const moved = new Set(movedIds)
+  const shifts = new Map()
+  const addShift = (id, dx, dy) => {
+    const had = shifts.get(id) ?? { dx: 0, dy: 0 }
+    shifts.set(id, { dx: had.dx + dx, dy: had.dy + dy })
+  }
+
+  for (const zone of list) {
+    if (zone.type !== 'zone' || !moved.has(zone.id)) continue
+    const mine = boxOf(zone)
+    const siblings = list.filter(
+      (other) => other.type === 'zone' && !moved.has(other.id) && (other.parentId ?? null) === (zone.parentId ?? null),
+    )
+
+    /* Which way each overlapped sibling has to go, and how far: grouped by direction so that siblings
+       pushed the same way move together. */
+    const groups = new Map()
+    for (const other of siblings) {
+      const theirs = boxOf(other)
+      if (!overlapX(mine, theirs) || !overlapY(mine, theirs)) continue
+      const depthX = Math.min(mine.x + mine.width, theirs.x + theirs.width) - Math.max(mine.x, theirs.x)
+      const depthY = Math.min(mine.y + mine.height, theirs.y + theirs.height) - Math.max(mine.y, theirs.y)
+      const vertical = depthY <= depthX
+      const sign = vertical
+        ? theirs.y + theirs.height / 2 >= mine.y + mine.height / 2 ? 1 : -1
+        : theirs.x + theirs.width / 2 >= mine.x + mine.width / 2 ? 1 : -1
+      const key = `${vertical ? 'y' : 'x'}${sign}`
+      const group = groups.get(key) ?? { vertical, sign, need: 0, hits: [] }
+      /* To clear the moved zone entirely -- which is more than the overlap when it sits partly inside. */
+      const clear = vertical
+        ? sign > 0 ? mine.y + mine.height - theirs.y : theirs.y + theirs.height - mine.y
+        : sign > 0 ? mine.x + mine.width - theirs.x : theirs.x + theirs.width - mine.x
+      group.need = Math.max(group.need, clear + CHILD_MARGIN)
+      group.hits.push(other)
+      groups.set(key, group)
+    }
+
+    for (const { vertical, sign, need, hits } of groups.values()) {
+      const pushed = new Set(hits.map((hit) => hit.id))
+      const beyond = siblings.filter((other) => !pushed.has(other.id))
+      for (const hit of hits) {
+        const past = vertical
+          ? (from, to) => (sign > 0 ? to.y >= from.y + from.height / 2 : to.y + to.height <= from.y + from.height / 2)
+          : (from, to) => (sign > 0 ? to.x >= from.x + from.width / 2 : to.x + to.width <= from.x + from.width / 2)
+        for (const id of lineUpBehind(beyond, boxOf(hit), past, vertical ? overlapX : overlapY)) pushed.add(id)
+      }
+      for (const id of pushed) addShift(id, vertical ? 0 : sign * need, vertical ? sign * need : 0)
+    }
+  }
+
+  if (!shifts.size) return list
+  return growZonesAndPush(
+    list.map((node) => {
+      const shift = shifts.get(node.id)
+      return shift ? { ...node, position: { x: node.position.x + shift.dx, y: node.position.y + shift.dy } } : node
+    }),
+  )
 }
 
 /**
