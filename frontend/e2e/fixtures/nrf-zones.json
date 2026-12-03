@@ -1,0 +1,24 @@
+{
+  "format": "segment-builder-diagram",
+  "version": 1,
+  "name": "NRF zones",
+  "description": "",
+  "graph": {
+    "nodes": [
+      { "id": "ph:destination", "kind": "destination", "name": "Destination", "zone": "destinations", "bound": false, "style": { "shape": "rounded", "borderStyle": "solid", "borderWidth": 1 }, "position": { "x": 29, "y": 63 }, "collapsed": false, "description": "" },
+      { "id": "ph:mapping", "kind": "destination_mapping", "name": "Mapping", "zone": "destinations", "bound": false, "style": { "shape": "rounded", "borderStyle": "solid", "borderWidth": 1 }, "position": { "x": 310, "y": 63 }, "collapsed": false, "description": "" },
+      { "id": "manual:warehouse:cd4050be", "kind": "warehouse", "name": "Warehouse", "zone": "destinations", "bound": false, "style": { "shape": "rounded", "borderStyle": "solid", "borderWidth": 1 }, "position": { "x": 20, "y": 190 }, "collapsed": false, "description": "" },
+      { "id": "manual:destination:333bc7ce", "kind": "destination", "zone": "destinations", "name": "Destination", "description": "", "bound": false, "style": { "borderStyle": "solid", "borderWidth": 1, "shape": "rounded" }, "collapsed": false, "position": { "x": 25, "y": 326 } },
+      { "id": "ph:reverse-etl-model", "kind": "reverse_etl_model", "name": "Reverse ETL Model", "zone": "warehouses~2", "bound": false, "style": { "shape": "rounded", "borderStyle": "solid", "borderWidth": 1 }, "position": { "x": 16, "y": 82 }, "collapsed": false, "description": "" }
+    ],
+    "edges": [],
+    "zones": [
+      { "id": "segment", "color": "#0e7c3a", "label": "Segment", "order": 0, "position": { "x": 23, "y": 9 }, "width": 1856, "height": 1338 },
+      { "id": "connections", "label": "Connections", "order": 0, "parent": "segment", "position": { "x": 34, "y": 53 }, "width": 1773, "height": 447 },
+      { "id": "destinations", "label": "Destinations", "order": 2, "parent": "connections", "position": { "x": 968, "y": 54 }, "width": 658, "height": 373 },
+      { "id": "warehouses~2", "color": "#e67e22", "label": "Warehouse", "order": 3, "parent": "segment", "position": { "x": 34, "y": 454 }, "width": 1778, "height": 174 }
+    ],
+    "scenarios": [],
+    "viewport": { "x": 0, "y": 0, "zoom": 0.5 }
+  }
+}

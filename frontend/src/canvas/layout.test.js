@@ -1242,6 +1242,14 @@ describe('growZonesAndPush', () => {
     expect(zoneSize(segment).height).toBeGreaterThanOrEqual(warehouse.position.y + zoneSize(warehouse).height)
   })
 
+  it('still moves a neighbour that already tucks slightly under the growing zone', () => {
+    const nodes = diagram(400).map((node) =>
+      node.id === zoneNodeId('warehouse') ? { ...node, position: { x: 20, y: 200 } } : node,
+    )
+    const after = growZonesAndPush(nodes)
+    expect(by(after, zoneNodeId('warehouse')).position.y).toBeGreaterThan(200)
+  })
+
   it('does not move siblings beside the zone, only those past its growing edge', () => {
     const nodes = [...diagram(400), zoneAt('sources', 440, 20, 200, 240, 'connections')]
     const after = growZonesAndPush(nodes)

@@ -674,9 +674,11 @@ export function growZones(nodes) {
  * Shifting by the growth, not to a fixed gap, is what keeps whatever margin was there: two zones 20px
  * apart stay 20px apart, and two 200px apart stay 200px apart.
  *
- * "Past the growing edge" is: below it and overlapping it horizontally, for height; to its right and
- * overlapping it vertically, for width -- plus anything lined up behind those, so the neighbour's own
- * neighbours do not end up under it. Positions are relative to the parent, so moving a zone carries
+ * "Past the growing edge" is: starting in the lower half of it and overlapping it horizontally, for
+ * height; starting in the right half and overlapping it vertically, for width -- plus anything lined up
+ * behind those, so the neighbour's own neighbours do not end up under it. Measured from the zone's
+ * midpoint rather than its edge, because a hand-arranged diagram often has a neighbour already tucked
+ * under the zone (Warehouse under Connections), and that neighbour is still the one to move. Positions are relative to the parent, so moving a zone carries
  * everything inside it.
  *
  * Only for a deliberate, one-off growth like a drop. A zone dragged larger by its handle or dragged
@@ -736,11 +738,11 @@ export function growZonesAndPush(nodes) {
 
       if (dh > 0) {
         const edge = { ...at, width: now.width, height: was.height }
-        for (const id of behind((from, to) => to.y >= from.y + from.height - 1, overlapX, edge)) addShift(id, 0, dh)
+        for (const id of behind((from, to) => to.y >= from.y + from.height / 2, overlapX, edge)) addShift(id, 0, dh)
       }
       if (dw > 0) {
         const edge = { ...at, width: was.width, height: now.height }
-        for (const id of behind((from, to) => to.x >= from.x + from.width - 1, overlapY, edge)) addShift(id, dw, 0)
+        for (const id of behind((from, to) => to.x >= from.x + from.width / 2, overlapY, edge)) addShift(id, dw, 0)
       }
     }
 

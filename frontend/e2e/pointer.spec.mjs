@@ -179,3 +179,32 @@ test('dragging a component to a zone edge grows the zone and moves the zone belo
   expect((await zone('destinations').boundingBox()).height).toBeGreaterThan(destinations.height)
   expect(Math.abs((await gapBetween()) - gapBefore)).toBeLessThanOrEqual(1)
 })
+
+/*
+ * The shape of a real hand-arranged diagram: Warehouse already tucks under the bottom of Connections
+ * (which is why "past the edge" is measured from a zone's midpoint). Dragging a card down inside
+ * Destinations grows Destinations and Connections, and Warehouse has to move with the growth.
+ */
+test('a neighbour already tucked under the growing zone still moves with it', async ({ page }) => {
+  await openBlankCanvas(page)
+  await page.locator('input[type=file]').first().setInputFiles(new URL('./fixtures/nrf-zones.json', import.meta.url).pathname)
+  await expect(page.locator('.react-flow__node-zone')).toHaveCount(4)
+  for (let step = 0; step < 2; step += 1) await page.locator('.react-flow__controls-zoomout').click()
+  await page.waitForTimeout(800)
+
+  const zone = (id) => page.locator(`.react-flow__node-zone[data-id="zone-${id}"]`)
+  const gap = async () => {
+    const [connections, warehouse] = [await zone('connections').boundingBox(), await zone('warehouse~2'.replace('warehouse~2', 'warehouses~2')).boundingBox()]
+    return warehouse.y - (connections.y + connections.height)
+  }
+  const gapBefore = await gap()
+  const connectionsBefore = await zone('connections').boundingBox()
+
+  const card = page.locator('.react-flow__node[data-id="manual:destination:333bc7ce"]')
+  const grab = await centre(card)
+  await dragPointer(page, grab, { x: grab.x + 15, y: grab.y + 60 })
+  await page.waitForTimeout(600)
+
+  expect((await zone('connections').boundingBox()).height).toBeGreaterThan(connectionsBefore.height)
+  expect(Math.abs((await gap()) - gapBefore)).toBeLessThanOrEqual(1.5)
+})
