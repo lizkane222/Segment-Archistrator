@@ -97,10 +97,12 @@ class AdminTemplateDetailView(APIView):
         shipped = not template.key.startswith(PUBLISHED_PREFIX)
         body = request.data
 
-        editable = {"name", "description", "category", "graph"}
+        # Name is the one thing a shipped template may have changed: the seeder keeps an
+        # administrator's name (`renamed`). The rest would be put back by the next deploy.
+        editable = {"description", "category", "graph"}
         if shipped and editable & set(body):
             raise serializers.ValidationError(
-                {"detail": "A shipped template is re-seeded on every deploy, so only whether it is published and its order can change."}
+                {"detail": "A shipped template is re-seeded on every deploy, so only whether it is published, its order and its name can change."}
             )
 
         if "published" in body:
@@ -114,6 +116,8 @@ class AdminTemplateDetailView(APIView):
             template.sort_order = order
         if "name" in body:
             template.name = PublishSerializer().fields["name"].run_validation(body["name"])
+            if shipped:
+                template.renamed = True
         if "description" in body:
             template.description = PublishSerializer().fields["description"].run_validation(body["description"])
         if "category" in body:

@@ -224,3 +224,164 @@ function zoneOf(spec, position, box, insideContainer) {
     height: box.height,
   }
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Adding to a diagram that is already open
+ * ---------------------------------------------------------------------------------------------- */
+
+const graphIdOf = (node) =>
+  node.kind && node.segmentId && node.bound !== false ? `${node.kind}:${node.segmentId}` : null
+
+/**
+ * Put more workspace components into an existing diagram, each in its expected zone.
+ *
+ * `visualizeWorkspace` builds a whole diagram from nothing; this is the other case. A component
+ * whose zone is already on the canvas joins that zone, below what is in it, and the zone (and the
+ * zones around it) grows to hold it, pushing whatever sits beneath out of the way. A zone the
+ * canvas does not have is added whole, under the Segment container if there is one. Anything
+ * already bound on the canvas is skipped, so adding twice cannot duplicate a card.
+ *
+ * Pure: takes the stored form of the open diagram, returns the stored form to `replace` it with.
+ *
+ * @param current   `serializeGraph` output for the open diagram
+ * @param picked    workspace graph nodes to add
+ * @param edges     the workspace graph's edges, so a new card is joined to cards already drawn
+ * @returns `{ graph, added }`
+ */
+export function addToDiagram(current, picked, edges, topology) {
+  const have = new Set((current?.nodes ?? []).map(graphIdOf).filter(Boolean))
+  const fresh = (picked ?? []).filter((node) => node?.id && !have.has(node.id))
+  if (!fresh.length) return { graph: current, added: 0 }
+
+  const built = visualizeWorkspace({ nodes: fresh, edges: [] }, topology)
+  const zones = (current.zones ?? []).map((zone) => ({ ...zone, position: { ...zone.position } }))
+  const byId = new Map(zones.map((zone) => [zone.id, zone]))
+  const nodes = (current.nodes ?? []).map((node) => ({ ...node, position: { ...node.position } }))
+
+  const bottomOfChildren = (zoneId) =>
+    nodes
+      .filter((node) => node.zone === zoneId)
+      .reduce((max, node) => Math.max(max, node.position.y + (node.size?.height ?? NODE_HEIGHT)), 0)
+
+  /* Make a zone at least this big; if it got taller, slide its siblings below it down by the same
+     amount, then make sure its parent still contains it -- recursively, so the Segment container
+     grows when Connections does. */
+  const grow = (zone, width, height) => {
+    const oldBottom = zone.position.y + zone.height
+    zone.width = Math.max(zone.width, width)
+    const delta = Math.max(0, height - zone.height)
+    zone.height = Math.max(zone.height, height)
+    if (delta > 0) {
+      for (const other of zones) {
+        if (other === zone || (other.parent ?? null) !== (zone.parent ?? null)) continue
+        const overlapsX =
+          other.position.x < zone.position.x + zone.width && zone.position.x < other.position.x + other.width
+        if (overlapsX && other.position.y >= oldBottom - 1) other.position.y += delta
+      }
+    }
+    const parent = zone.parent ? byId.get(zone.parent) : null
+    if (parent) {
+      grow(
+        parent,
+        zone.position.x + zone.width + ZONE_PADDING_X,
+        zone.position.y + zone.height + ZONE_PADDING_BOTTOM,
+      )
+    }
+  }
+
+  const absoluteBottom = () => {
+    const rootBottoms = zones.filter((z) => !z.parent).map((z) => z.position.y + z.height)
+    const looseBottoms = nodes.filter((n) => !n.zone).map((n) => n.position.y + NODE_HEIGHT)
+    return Math.max(0, ...rootBottoms, ...looseBottoms)
+  }
+
+  const container = built.zones.find((zone) => zone.parent === null && zone.id === CONTAINER)
+  const containerHere = container && byId.has(CONTAINER)
+
+  /* A built container the canvas does not have comes whole, below everything, with its zones. */
+  let blockShift = null
+  if (container && !containerHere) {
+    blockShift = absoluteBottom() > 0 ? absoluteBottom() + ZONE_GAP : 0
+  }
+
+  const added = []
+  const shifts = new Map() // zone id -> how far its new cards move down inside it
+
+  for (const zone of built.zones) {
+    if (container && zone.id === CONTAINER) {
+      if (!containerHere) {
+        const placed = { ...zone, position: { x: 0, y: blockShift } }
+        zones.push(placed)
+        byId.set(placed.id, placed)
+      }
+      continue
+    }
+    if (byId.has(zone.id)) {
+      /* Already drawn: the new cards go beneath its existing ones. */
+      const existing = byId.get(zone.id)
+      const below = bottomOfChildren(zone.id)
+      const dy = below ? below + ROW_GAP - ZONE_PADDING_TOP : 0
+      shifts.set(zone.id, dy)
+      grow(existing, zone.width, dy + zone.height)
+    } else if (container && !containerHere) {
+      zones.push({ ...zone, position: { ...zone.position } }) // already inside the new container
+      byId.set(zone.id, zones[zones.length - 1])
+    } else {
+      /* A zone the diagram lacks, joining an existing container (or none): below its siblings. */
+      const siblings = zones.filter((z) => (z.parent ?? null) === (zone.parent ?? null))
+      const below = siblings.length ? Math.max(...siblings.map((z) => z.position.y + z.height)) + ZONE_GAP : null
+      const placed = {
+        ...zone,
+        position: zone.parent
+          ? { x: ZONE_PADDING_X, y: below ?? ZONE_PADDING_TOP }
+          : { x: 0, y: below ?? 0 },
+      }
+      zones.push(placed)
+      byId.set(placed.id, placed)
+      if (placed.parent && byId.has(placed.parent)) {
+        grow(
+          byId.get(placed.parent),
+          placed.position.x + placed.width + ZONE_PADDING_X,
+          placed.position.y + placed.height + ZONE_PADDING_BOTTOM,
+        )
+      }
+    }
+  }
+
+  const looseBase = absoluteBottom() + ZONE_GAP
+  for (const node of built.nodes) {
+    const position = { ...node.position }
+    if (node.zone && shifts.has(node.zone)) position.y += shifts.get(node.zone)
+    if (!node.zone) position.y = looseBase
+    nodes.push({ ...node, position })
+    added.push(node)
+  }
+
+  /* Edges to what is new, from either end, including to cards that were already on the canvas
+     (the canvas's id for a bound card is its kind and segmentId, which is the graph id). */
+  const known = new Set([...nodes.map((n) => n.id), ...have])
+  const canvasId = new Map()
+  for (const node of current.nodes ?? []) {
+    const gid = graphIdOf(node)
+    if (gid) canvasId.set(gid, node.id)
+  }
+  const resolve = (id) => (nodes.some((n) => n.id === id) ? id : canvasId.get(id))
+  const newIds = new Set(built.nodes.map((n) => n.id))
+  const seen = new Set((current.edges ?? []).map((e) => e.id))
+  const newEdges = []
+  for (const edge of edges ?? []) {
+    if (!newIds.has(edge.source) && !newIds.has(edge.target)) continue
+    const source = resolve(edge.source)
+    const target = resolve(edge.target)
+    if (!source || !target || !known.has(source) || !known.has(target)) continue
+    const id = `${source}->${target}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    newEdges.push({ ...edge, id, source, target })
+  }
+
+  return {
+    graph: { ...current, nodes, zones, edges: [...(current.edges ?? []), ...newEdges] },
+    added: added.length,
+  }
+}

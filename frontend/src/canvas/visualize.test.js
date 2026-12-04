@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildLayout } from './layout.js'
-import { rowsFor, visualizeWorkspace } from './visualize.js'
+import { addToDiagram, rowsFor, visualizeWorkspace } from './visualize.js'
 
 const topology = {
   zones: [
@@ -84,5 +84,64 @@ describe('visualizeWorkspace', () => {
   it('chooses a bounded row count', () => {
     expect(rowsFor(1)).toBe(6)
     expect(rowsFor(10000)).toBe(24)
+  })
+})
+
+describe('addToDiagram', () => {
+  const dest = (n) => ({ id: `destination:d${n}`, kind: 'destination', zone: 'connections', name: `D${n}`, segmentId: `d${n}` })
+
+  it('adds a card to the zone the diagram already has, below its cards, and grows the zones', () => {
+    const base = visualizeWorkspace({ nodes: [dest(1)], edges: [] }, topology)
+    const { graph, added } = addToDiagram(base, [dest(2)], [], topology)
+
+    expect(added).toBe(1)
+    const first = graph.nodes.find((n) => n.id === 'destination:d1')
+    const second = graph.nodes.find((n) => n.id === 'destination:d2')
+    expect(second.zone).toBe('connections')
+    expect(second.position.y).toBeGreaterThan(first.position.y)
+    // One zone of each kind, not a second Connections.
+    expect(graph.zones.filter((z) => z.id === 'connections')).toHaveLength(1)
+    const connections = graph.zones.find((z) => z.id === 'connections')
+    const segment = graph.zones.find((z) => z.id === 'segment')
+    expect(connections.height).toBeGreaterThan(base.zones.find((z) => z.id === 'connections').height)
+    expect(segment.height).toBeGreaterThanOrEqual(connections.position.y + connections.height)
+  })
+
+  it('skips components already bound, so adding twice does not duplicate', () => {
+    const base = visualizeWorkspace({ nodes: [dest(1)], edges: [] }, topology)
+    const { graph, added } = addToDiagram(base, [dest(1)], [], topology)
+    expect(added).toBe(0)
+    expect(graph.nodes).toHaveLength(1)
+  })
+
+  it('adds a zone the diagram lacks, inside the existing container', () => {
+    const base = visualizeWorkspace({ nodes: [dest(1)], edges: [] }, topology)
+    const space = { id: 'space:a', kind: 'space', zone: 'unify', name: 'A', segmentId: 'a' }
+    const { graph } = addToDiagram(base, [space], [], topology)
+
+    const unify = graph.zones.find((z) => z.id === 'unify')
+    expect(unify.parent).toBe('segment')
+    expect(graph.zones.filter((z) => z.id === 'segment')).toHaveLength(1)
+    const segment = graph.zones.find((z) => z.id === 'segment')
+    expect(segment.height).toBeGreaterThanOrEqual(unify.position.y + unify.height)
+  })
+
+  it('joins a new card to one already on the canvas', () => {
+    const src = { id: 'source:s1', kind: 'source', zone: 'connections', name: 'S', segmentId: 's1' }
+    const base = visualizeWorkspace({ nodes: [src], edges: [] }, topology)
+    const { graph } = addToDiagram(
+      base,
+      [dest(1)],
+      [{ id: 'x', source: 'source:s1', target: 'destination:d1' }],
+      topology,
+    )
+    expect(graph.edges.map((e) => [e.source, e.target])).toContainEqual(['source:s1', 'destination:d1'])
+  })
+
+  it('lays the result out cleanly through buildLayout', () => {
+    const base = visualizeWorkspace({ nodes: [dest(1)], edges: [] }, topology)
+    const { graph } = addToDiagram(base, [dest(2), dest(3)], [], topology)
+    const layout = buildLayout({ zones: topology.zones, ...graph }, {})
+    expect(layout.nodes.filter((n) => n.type !== 'zone')).toHaveLength(3)
   })
 })

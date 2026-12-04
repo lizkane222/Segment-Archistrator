@@ -536,3 +536,90 @@ def test_a_new_source_is_fetched_alone(session):
         session, [{"segmentId": "src_1", "name": "A"}, {"segmentId": "src_2", "name": "B"}]
     )
     assert len(_connection_calls()) - before == 2
+
+
+# --- audience -> destination (Activations API) ---------------------------------
+
+
+def _graph_with_one_audience(extra):
+    """Mock a workspace with one destination, one space and one audience, plus `extra` mocks."""
+    responses.add(responses.GET, f"{API_BASE}/sources", json=_list_page("sources", []))
+    responses.add(
+        responses.GET,
+        f"{API_BASE}/destinations",
+        json=_list_page("destinations", [{"id": "dst_1", "name": "Braze", "metadata": {"slug": "braze"}}]),
+    )
+    responses.add(responses.GET, f"{API_BASE}/warehouses", json=_list_page("warehouses", []))
+    responses.add(responses.GET, f"{API_BASE}/functions", json=_list_page("functions", []))
+    responses.add(responses.GET, f"{API_BASE}/reverse-etl-models", json={}, status=404)
+    responses.add(
+        responses.GET, f"{API_BASE}/spaces", json=_list_page("spaces", [{"id": "spa_1", "name": "Space"}])
+    )
+    responses.add(responses.GET, f"{API_BASE}/spaces/spa_1/computed-traits", json=_list_page("computedTraits", []))
+    responses.add(
+        responses.GET,
+        f"{API_BASE}/spaces/spa_1/audiences",
+        json=_list_page("audiences", [{"id": "aud_1", "name": "VIPs"}]),
+    )
+    extra()
+
+
+@responses.activate
+def test_audience_is_connected_to_the_destinations_it_activates_to(session):
+    _graph_with_one_audience(
+        lambda: responses.add(
+            responses.GET,
+            f"{API_BASE}/spaces/spa_1/audiences/aud_1/destination-connections",
+            json=_list_page(
+                "connections",
+                [
+                    # `id` is the connection, `destinationId` the destination: only the latter links.
+                    {"id": "ii_9", "destinationId": "dst_1", "metadata": {"name": "Braze"}},
+                    {"id": "ii_10", "destinationId": "dst_gone"},
+                ],
+            ),
+        )
+    )
+
+    graph = resources.build_graph(session)
+
+    edges = {(e["source"], e["target"]) for e in graph["edges"]}
+    assert ("audience:aud_1", "destination:dst_1") in edges
+    # A connection to a destination this graph does not hold is dropped, not drawn dangling.
+    assert not any(e["target"] == "destination:dst_gone" for e in graph["edges"])
+
+
+@responses.activate
+def test_audience_activation_rate_limit_warns_and_is_not_cached(session):
+    _graph_with_one_audience(
+        lambda: responses.add(
+            responses.GET,
+            f"{API_BASE}/spaces/spa_1/audiences/aud_1/destination-connections",
+            json={},
+            status=429,
+        )
+    )
+
+    graph = resources.build_graph(session)
+
+    assert any("Rate limited" in w and "VIPs" in w for w in graph["warnings"])
+    assert (
+        WorkspaceResourceCache.get_fresh(session.workspace_id, resources.AUDIENCE_CONNECTIONS_RESOURCE)
+        is None
+    )
+
+
+@responses.activate
+def test_workspace_without_the_audience_feature_still_builds(session):
+    _graph_with_one_audience(
+        lambda: responses.add(
+            responses.GET,
+            f"{API_BASE}/spaces/spa_1/audiences/aud_1/destination-connections",
+            json={},
+            status=404,
+        )
+    )
+
+    graph = resources.build_graph(session)
+
+    assert "audience:aud_1" in {n["id"] for n in graph["nodes"]}

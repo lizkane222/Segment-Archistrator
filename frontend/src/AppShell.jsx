@@ -100,7 +100,7 @@ import { useDiagrams } from './diagram/useDiagrams.js'
 import { usePlayback } from './simulation/usePlayback.js'
 import { useWorkspaceGraph } from './hooks/useWorkspaceGraph.js'
 import { useWorkspaceResources } from './hooks/useWorkspaceResources.js'
-import { visualizeWorkspace } from './canvas/visualize.js'
+import { addToDiagram, visualizeWorkspace } from './canvas/visualize.js'
 import {
   PLAY_MODES,
   isSequential,
@@ -764,6 +764,23 @@ function Workbench({
      and if nothing is connected yet go straight to the Connect dialog. Picking components happens in
      the tab; nothing is added to the canvas here. */
   const [workspaceSignal, setWorkspaceSignal] = useState(0)
+  /* Adds ticked workspace components to the diagram that is open, each in its expected zone, instead
+     of starting a new one. Not an "open": nothing is marked saved and the undo stack is kept, so the
+     addition is an ordinary edit that cmd-z takes back. */
+  const addSelectedToDiagram = (picked) => {
+    if (!picked?.length) return
+    const { graph, added } = addToDiagram(currentGraph, picked, workspaceGraph?.edges, topology)
+    if (!added) {
+      notify({ tone: 'info', message: 'Those components are already on this diagram.' })
+      return
+    }
+    graphState.replace(graph)
+    notify({
+      tone: 'success',
+      message: `Added ${added} component${added === 1 ? '' : 's'} to this diagram.`,
+    })
+  }
+
   const startWorkspaceFlow = () => {
     PALETTE_OPEN.set(true)
     setWorkspaceSignal((count) => count + 1)
@@ -2994,6 +3011,8 @@ function Workbench({
                   <CircleCheck size={13} className="text-twilio-success" aria-hidden="true" />
                   Workspace connected
                 </span>
+                {/* One button group, set apart from Present with a wider right margin. */}
+                <div className="mr-3 flex items-stretch" role="group" aria-label="Workspace connection">
                 <button
                   type="button"
                   onClick={() => loadWorkspace({ refresh: resources?.status === 'ready' })}
@@ -3003,7 +3022,7 @@ function Workbench({
                      credential that cannot. */
                   disabled={resources?.status === 'loading' || Boolean(workspaceReason)}
                   title={workspaceReason ?? undefined}
-                  className="flex items-center gap-1.5 rounded-md bg-twilio-blue px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-twilio-blue-dark disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-l-md border border-twilio-gray-20 bg-twilio-gray-10 px-3 py-1.5 text-xs font-medium text-twilio-navy transition-colors hover:bg-twilio-gray-20 disabled:opacity-50"
                 >
                   <RefreshCw
                     size={13}
@@ -3021,11 +3040,12 @@ function Workbench({
                     clearSchemaCache()
                     onSignOut()
                   }}
-                  className="flex items-center gap-1.5 rounded-md border border-twilio-gray-20 px-3 py-1.5 text-xs text-twilio-gray-60 transition-colors hover:border-twilio-gray-40 hover:text-twilio-navy"
+                  className="-ml-px flex items-center gap-1.5 rounded-r-md border border-twilio-gray-20 bg-twilio-gray-10 px-3 py-1.5 text-xs font-medium text-twilio-navy transition-colors hover:bg-twilio-gray-20"
                 >
                   <LogOut size={14} aria-hidden="true" />
                   Disconnect
                 </button>
+                </div>
               </>
             ) : (
               <button
@@ -3185,6 +3205,7 @@ function Workbench({
                   workspaceError={resources?.error?.message ?? null}
                   onRetryWorkspace={() => loadWorkspace()}
                   onBuildSelected={onBuildSelected}
+                  onAddSelected={addSelectedToDiagram}
                   workspaceSignal={workspaceSignal}
                   onConnect={() => setConnectOpen(true)}
                   guideWorkspaceTab={guideWorkspaceTab}

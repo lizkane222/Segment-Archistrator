@@ -231,6 +231,9 @@ class Template(models.Model):
     # Whether a built-in is offered in everyone's Reference architectures. An administrator's switch:
     # re-seeding never touches it, so withdrawing a shipped template survives the next deploy.
     published = models.BooleanField(default=True)
+    # Set when an administrator renames a *shipped* template. Re-seeding then leaves the name alone, for
+    # the same reason it leaves `published` alone: otherwise the next deploy quietly undoes the rename.
+    renamed = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["sort_order", "name"]

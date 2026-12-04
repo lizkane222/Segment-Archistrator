@@ -175,6 +175,20 @@ export default function WalkthroughDrawer({
           </span>
         )}
 
+        {/* An obvious open/close control for the whole panel, at the end of the row where the eye
+            finishes, as well as the title button at the start. */}
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          aria-pressed={expanded}
+          aria-label={expanded ? 'Collapse walkthrough' : 'Expand walkthrough'}
+          title={expanded ? 'Collapse walkthrough' : 'Expand walkthrough'}
+          className="order-last flex shrink-0 items-center gap-1 rounded border border-twilio-gray-20 bg-twilio-gray-10 px-2 py-1 text-[10px] font-medium text-twilio-navy transition-colors hover:bg-twilio-gray-20"
+        >
+          {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronUp size={12} aria-hidden="true" />}
+          {expanded ? 'Hide' : 'Show'}
+        </button>
+
         {selectedIds.length > 0 && (
           <button
             type="button"

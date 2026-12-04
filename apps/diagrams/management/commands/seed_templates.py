@@ -84,10 +84,12 @@ class Command(BaseCommand):
                 self.stdout.write(f"  ok   {summary}")
                 continue
 
+            # A name an administrator has chosen is theirs: re-seeding must not put the fixture's back.
+            kept_name = Template.objects.filter(key=key, renamed=True).exists()
             _, created = Template.objects.update_or_create(
                 key=key,
                 defaults={
-                    "name": entry.get("name", key),
+                    **({} if kept_name else {"name": entry.get("name", key)}),
                     "description": entry.get("description", ""),
                     "category": entry.get("category", ""),
                     "graph": graph,
